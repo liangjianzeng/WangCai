@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>生曲 A/B 试听 · ACE-Step 1.5</title>
+<style>
+:root { --accent:#e8853d; --accent-dark:#c96a26; --ink:#24292f; --line:#e3e6ea; }
+body { margin:0; background:#f6f7f9; color:var(--ink);
+  font:15px/1.75 -apple-system,"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif; }
+.wrap { max-width:860px; margin:0 auto; padding:0 24px 64px; }
+header { background:linear-gradient(135deg,#2b2520,#c96a26); color:#fff; padding:34px 24px 30px; }
+header h1 { margin:0 0 8px; font-size:22px; }
+header p { margin:0; color:#f2d9c2; font-size:13.5px; }
+.card { background:#fff; border:1px solid var(--line); border-radius:10px;
+  padding:24px 28px 32px; margin-top:24px; }
+.song { border:1px solid var(--line); border-radius:10px; padding:16px 18px; margin:14px 0; }
+.song h2 { font-size:15.5px; margin:0 0 4px; }
+.song .tag { display:inline-block; background:#fff3e8; color:var(--accent-dark);
+  border-radius:999px; padding:1px 10px; font-size:12px; margin-right:6px; }
+.song .desc { color:#57606a; font-size:13px; margin:6px 0 10px; }
+audio { width:100%; }
+.note { background:#fff8f2; border-left:4px solid var(--accent); border-radius:0 6px 6px 0;
+  padding:10px 16px; color:#5b4a3a; font-size:13.5px; margin:14px 0; }
+.flagship { background:#eef7ee; border-left:4px solid #2e7d32; }
+a { color:var(--accent-dark); }
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1>生曲 A/B 试听 🎵</h1>
+  <p>第一轮「口齿不清 / 音乐重复」五组对照（turbo 2B）+ 第二轮 XL turbo（4B）质量升级组。文件在 tools/musicgen-server/ab_results/。</p>
+</div></header>
+<div class="wrap">
+<div class="card">
+  <div class="note">歌词（全部相同）：旺财旺财 小小柴犬…　听点建议：先盲听找「哪首最顺耳」，再看标签对参数。重复感重点对比 E1（原配置）vs E3/E4（关 thinking）；咬字重点对比 E1 vs E2（steps 8→20 + 咬字 prompting）。</div>
+
+  <h2 style="margin-top:8px;font-size:17px;color:var(--accent-dark)">🔁 第二轮 · XL turbo（4B DiT，质量大头）</h2>
+
+  <div class="song flagship">
+    <h2>X2 · XL + LM 规划 🏆 <span class="tag">XL 4B</span><span class="tag">steps=8</span><span class="tag">thinking 开</span><span class="tag">已收口为默认配方</span></h2>
+    <div class="desc">XL 换架构后单独验证 thinking（turbo 上它是重复感嫌疑）。与 X1 只差这一个开关。<strong>用户实听裁决：X2 胜出</strong>——已收口为服务端缺省档（start.ps1 默认 XL turbo + int8 量化 + LM 卸载，客户端 thinking=true/steps=8 原口径即 X2）。</div>
+    <audio controls preload="none" src="/tools/musicgen-server/ab_results/X2_xl_s8_T.mp3"></audio>
+  </div>
+
+  <div class="song">
+    <h2>X1 · XL 官方配方（关 thinking） <span class="tag">XL 4B</span><span class="tag">steps=8</span><span class="tag">thinking 关</span></h2>
+    <div class="desc">4B 蒸馏模型 8 步推理 + A/B 胜出旋钮全带。显存实测仅 6.2G/16G，热机 30s/首。与 X2 的对照：thinking 开微弱胜出。</div>
+    <audio controls preload="none" src="/tools/musicgen-server/ab_results/X1_xl_s8_F.mp3"></audio>
+  </div>
+
+  <div class="song flagship">
+    <h2>🎵 慢红尘（微醺版） · 胜出配方实战 <span class="tag">XL 4B</span><span class="tag">180s</span><span class="tag">X2 配方</span><span class="tag">中国风民谣</span></h2>
+    <div class="desc">用户点歌词全稿直出（只补段落标签）：慵懒微醺女声中国风，古筝+竹笛+木吉他。XL 默认档首战。</div>
+    <audio controls preload="none" src="/tools/musicgen-server/ab_results/manhongchen_weijiu.mp3"></audio>
+  </div>
+
+  <h2 style="margin-top:20px;font-size:17px;color:#57606a">第一轮 · turbo 2B（五组对照）</h2>
+
+  <div class="song">
+    <h2>E1 · 基线复现 <span class="tag">steps=8</span><span class="tag">thinking 开</span><span class="tag">通用 prompt</span></h2>
+    <div class="desc">你反馈时的原始参数（60s 短版）——对照组。</div>
+    <audio controls preload="none" src="/tools/musicgen-server/ab_results/E1_baseline_s8_T.mp3"></audio>
+  </div>
+
+  <div class="song">
+    <h2>E2 · 步数拉满 + 咬字 prompting <span class="tag">steps=20</span><span class="tag">thinking 开</span><span class="tag">「咬字清晰的人声」</span></h2>
+    <div class="desc">turbo 步数上限（细节更精细）+ caption 写明演唱特征（教程口径）。听：咬字是否比 E1 清楚。</div>
+    <audio controls preload="none" src="/tools/musicgen-server/ab_results/E2_vocal_s20_T.mp3"></audio>
+  </div>
+
+  <div class="song">
+    <h2>E3 · 关 thinking <span class="tag">steps=8</span><span class="tag">DiT 直出</span></h2>
+    <div class="desc">跳过 LM 规划（重复感的头号嫌疑）。听：音乐是否还「绕圈重复」。</div>
+    <audio controls preload="none" src="/tools/musicgen-server/ab_results/E3_vocal_s8_F.mp3"></audio>
+  </div>
+
+  <div class="song">
+    <h2>E4 · 步数拉满 + 关 thinking <span class="tag">steps=20</span><span class="tag">DiT 直出</span></h2>
+    <div class="desc">E2+E3 合体——两个最强旋钮双开（实测耗时反而最短 15s）。</div>
+    <audio controls preload="none" src="/tools/musicgen-server/ab_results/E4_vocal_s20_F.mp3"></audio>
+  </div>
+
+  <div class="song">
+    <h2>E5 · E4 + 重复惩罚 <span class="tag">steps=20</span><span class="tag">DiT 直出</span><span class="tag">repetition_penalty=1.15</span></h2>
+    <div class="desc">采样层再压一手重复。听：与 E4 的结构差异。</div>
+    <audio controls preload="none" src="/tools/musicgen-server/ab_results/E5_vocal_s20_F_rp.mp3"></audio>
+  </div>
+
+  <div class="song flagship">
+    <h2>附 · 验收曲（你反馈的那首） <span class="tag">120s</span><span class="tag">原配置</span></h2>
+    <div class="desc">「旺财旺财 小小柴犬…」民谣 120s——问题样本留档对照。</div>
+    <audio controls preload="none" src="/tools/musicgen-server/flagship_120s.mp3"></audio>
+  </div>
+
+  <div class="note">裁决已执行：X2（XL + thinking 开）收口为默认配方——start.ps1 缺省 XL turbo（int8 自动注入 + LM 卸载自动开），客户端发送口径本就是 thinking=true / steps=8，零改动即对齐。后手备用：XL sft（非蒸馏 20 步，上限更高）与 4B LM。下方为该配方的首次实战曲《慢红尘（微醺版）》。</div>
+  <p><a href="/docs/music-gen-integration-plan.html">← 返回方案文档</a></p>
+</div>
+</div>
+</body>
+</html>

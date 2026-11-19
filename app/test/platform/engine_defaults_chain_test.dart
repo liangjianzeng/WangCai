@@ -128,7 +128,9 @@ void main() {
       if (m != null) logs.add(m);
     };
     await loadNpu('LFM3-1.7B-deep-arm.gguf', nCtx: 16384);
-    expect(spawns.byExe['npu'], containsAllInOrder(['-c', '16384']));
+    // 16384 越过 NPU 验证包线（2026-11-17 实锤：全 ctx 单图 decode 2.27 t/s）
+    // → admission 兜底收敛到 8192 验证档；FOLD 臂仍随 >4096 超档挂上。
+    expect(spawns.byExe['npu'], containsAllInOrder(['-c', '8192']));
     expect(spawns.envByExe['npu']!['GGML_OPENVINO_NPU_COMPILE_OVERRIDES'],
         'NPUW_FOLD=YES');
     expect(logs.any((l) => l.contains('深上下文臂')), isTrue, reason: '$logs');
@@ -212,6 +214,19 @@ void main() {
     expect(logs.any((l) => l.contains('兜底准入')), isTrue, reason: '$logs');
     expect(spawns.byExe['cuda'], isNull,
         reason: '兜底是降档不是改道（换引擎仍是用户的决定）');
+  });
+
+  test('兜底准入（2026-11-17）：NPU 档 ctx 超 8192 自动收敛 8192'
+      '（装机实锤：LFM3-1.7B@16384 越过多级 decode 图验证包线，'
+      '退化全 ctx 单图 decode 2.27 t/s——对比 c8192 验证档 15 t/s）', () async {
+    final logs = <String>[];
+    inf.onLoadingLog = (m) {
+      if (m != null) logs.add(m);
+    };
+    await loadNpu('LFM3-1.7B-Fake.gguf', nCtx: 16384);
+    expect(spawns.byExe['npu'], containsAllInOrder(['-c', '8192']),
+        reason: '16384 越过包线 → 网关收敛到 8192 验证档照常加载');
+    expect(logs.any((l) => l.contains('兜底准入')), isTrue, reason: '$logs');
   });
 
   test('admission 模型禁入（2026-11-07）：MiniCPM5-2B@NPU 前置拦（4096 基本档双配方双死）',
@@ -318,5 +333,51 @@ void main() {
   test('CUDA 模板 gpuLayers：模型级显式值赢过模板默认 99', () async {
     await loadNpu('Generic-Fake.gguf', engineId: 'llamacpp-cuda', gpuLayers: 8);
     expect(spawns.byExe['cuda'], containsAllInOrder(['-ngl', '8']));
+  });
+
+  // ── 工坊设备族钉选（2026-11-17 用户拍板「本地加载只给 CPU/NPU/API，不给
+  // GPU」）：device 参数把候选钉死在 OV NPU 引擎族，GPU 系连 spawn 都不许
+  // 发生；CPU 钉选同时豁免 NPU 域准入（包线墙/兜底地板是 NPU 实锤纪律）。
+  group('工坊设备族钉选（device 参数）', () {
+    test('device=CPU：cuda 钉选被族过滤拒之门外，OV 族接手且 device 强制',
+        () async {
+      await inf.setRoutingTier('gpu'); // 全局外挂档也引不走 GPU
+      final ok = await inf.loadModel(
+          '${tmp.path}${Platform.pathSeparator}Generic-Fake.gguf',
+          engineId: 'llamacpp-cuda',
+          device: 'CPU');
+      expect(ok, isTrue);
+      expect(spawns.byExe.containsKey('cuda'), isFalse,
+          reason: 'GPU 系连候选都不进，spawn 更不许发生');
+      expect(spawns.byExe['npu'], isNotNull);
+      expect(spawns.envByExe['npu']!['GGML_OPENVINO_DEVICE'], 'CPU');
+      expect(spawns.envByExe['npu']!['GGML_OPENVINO_NPU_COMPILE_OVERRIDES'],
+          isNull,
+          reason: 'CPU 世界不挂 NPU 深 ctx FOLD 臂（gate 已随 device 关死）');
+    });
+
+    test('device=CPU 豁免 NPU 域准入：Qwen3.5-4B 全禁入规则不拦 OV CPU',
+        () async {
+      final ok = await inf.loadModel(
+          '${tmp.path}${Platform.pathSeparator}Qwen3.5-4B-Q4_K_M.gguf',
+          nCtx: 4096,
+          device: 'CPU');
+      expect(ok, isTrue,
+          reason: 'Qwen3.5-4B 在 NPU 编译即死被全禁入，但 OV CPU 插件干净'
+              '（manifest 头注实锤「CPU 干净」）——CPU 钉选不该被 NPU 名单拦');
+      expect(spawns.byExe['npu'], containsAllInOrder(['-c', '4096']),
+          reason: '512 兜底地板属 NPU 域，CPU 世界 ctx 原样');
+    });
+
+    test('device=NPU：包线墙纪律原样保留（4B@4096 收敛 512 兜底）', () async {
+      final ok = await inf.loadModel(
+          '${tmp.path}${Platform.pathSeparator}Qwen3-4B-Q4_K_M.gguf',
+          nCtx: 4096,
+          device: 'NPU');
+      expect(ok, isTrue);
+      expect(spawns.byExe['npu'], containsAllInOrder(['-c', '512']),
+          reason: '本改动只加 CPU 豁免与族过滤，NPU 钉选的兜底准入一分不动');
+      expect(spawns.envByExe['npu']!['GGML_OPENVINO_DEVICE'], 'NPU');
+    });
   });
 }

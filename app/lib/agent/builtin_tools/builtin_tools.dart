@@ -21,6 +21,7 @@ export 'file_tools.dart'
 export 'data_api/data_api_tool.dart' show createDataApiTool;
 export 'fetch_url_tool.dart' show createFetchUrlTool, kFetchMaxBytes;
 export 'generate_image_tool.dart' show createGenerateImageTool;
+export 'generate_music_tool.dart' show createGenerateMusicTool;
 export 'get_time.dart' show createGetTimeTool;
 export 'memory_tool.dart' show createMemoryGetTool, createMemorySetTool;
 export 'note_tool.dart' show createNoteListTool, createNoteTakeTool, resetNoteStore;
@@ -75,8 +76,11 @@ import '../dev/tools/verify_tool.dart';
 import '../tool_definition.dart';
 import '../../services/image_gen_service.dart'
     show ImageGenConfig, ImageGenResult;
+import '../../services/music_gen_service.dart'
+    show MusicGenConfig, MusicGenResult;
 import 'calculator.dart';
 import 'generate_image_tool.dart';
+import 'generate_music_tool.dart';
 import 'export_file_tool.dart';
 import 'file_tools.dart';
 import 'data_api/data_api_tool.dart';
@@ -167,6 +171,8 @@ List<ToolDefinition> createBuiltinTools({
     Future<ImageGenConfig> Function()? imageGenConfigLoader,
     void Function(ImageGenResult result, String prompt, String model)?
         onImageGenerated,
+    Future<MusicGenConfig> Function()? musicGenConfigLoader,
+    void Function(MusicGenResult result)? onMusicGenerated,
     void Function(List<Map<String, String>> items)? onTodosChanged}) => [
       createGetTimeTool(),
       createCalculatorTool(),
@@ -223,4 +229,9 @@ List<ToolDefinition> createBuiltinTools({
         createGenerateImageTool(
             configLoader: imageGenConfigLoader,
             onGenerated: onImageGenerated),
+      // 音乐生成（入口②）：同款门控语义；与入口①共用 MusicGenService。
+      if (musicGenConfigLoader != null)
+        createGenerateMusicTool(
+            configLoader: musicGenConfigLoader,
+            onGenerated: onMusicGenerated),
     ];

@@ -58,6 +58,46 @@ bool isPendingImageGenCard(ChatMessage m) {
   }
 }
 
+/// 生曲确认卡（docs/music-gen-integration-plan.md，2026-11-16 全量实施）：
+/// genMeta 带未确认 `pendingMusicGen` 时改渲染 [MusicGenConfirmCard]——
+/// 「🎵 生曲」「用原话」「重扩」三键 + 可编辑歌词稿。
+class MusicGenConfirmUnit extends RenderUnit {
+  final ChatMessage message;
+  const MusicGenConfirmUnit(this.message);
+}
+
+/// genMeta 是否为未确认的 pendingMusicGen 卡（脏 JSON 一律按非卡处理）。
+bool isPendingMusicGenCard(ChatMessage m) {
+  final meta = m.genMeta;
+  if (meta == null || meta.isEmpty) return false;
+  try {
+    final j = jsonDecode(meta);
+    return j is Map && j['pendingMusicGen'] == true && j['confirmed'] != true;
+  } catch (_) {
+    return false;
+  }
+}
+
+/// 出片确认卡（prompt-expansion-plan v2.1 P1）：genMeta 带未确认
+/// `pendingVideoGen` 时改渲染 [VideoGenConfirmCard]——scene/motion/camera
+/// 三编辑框 +「🎬 生成视频」「用原话」「重扩」三键。
+class VideoGenConfirmUnit extends RenderUnit {
+  final ChatMessage message;
+  const VideoGenConfirmUnit(this.message);
+}
+
+/// genMeta 是否为未确认的 pendingVideoGen 卡（脏 JSON 一律按非卡处理）。
+bool isPendingVideoGenCard(ChatMessage m) {
+  final meta = m.genMeta;
+  if (meta == null || meta.isEmpty) return false;
+  try {
+    final j = jsonDecode(meta);
+    return j is Map && j['pendingVideoGen'] == true && j['confirmed'] != true;
+  } catch (_) {
+    return false;
+  }
+}
+
 /// 一个智能体回合：[tools, answer] 的重排展示单元。
 class TurnUnit extends RenderUnit {
   /// 存储顺序中的 🔧 活动消息（新模式 [user, ans, t1..tk]；
@@ -147,6 +187,28 @@ List<RenderUnit> groupMessages(List<ChatMessage> messages) {
         pendingAnswer != null &&
         isPendingImageGenCard(pendingAnswer!)) {
       units.add(ImageGenConfirmUnit(pendingAnswer!));
+      turnMessages.clear();
+      pendingAnswer = null;
+      return;
+    }
+    // 生曲确认卡（同款判定；生图判定不命中才查——互斥不可能同时满足）。
+    if (pendingTools.isEmpty &&
+        pendingThinking.isEmpty &&
+        trace == null &&
+        pendingAnswer != null &&
+        isPendingMusicGenCard(pendingAnswer!)) {
+      units.add(MusicGenConfirmUnit(pendingAnswer!));
+      turnMessages.clear();
+      pendingAnswer = null;
+      return;
+    }
+    // 出片确认卡（v2.1 P1 三模态统一草稿确认；同款判定）。
+    if (pendingTools.isEmpty &&
+        pendingThinking.isEmpty &&
+        trace == null &&
+        pendingAnswer != null &&
+        isPendingVideoGenCard(pendingAnswer!)) {
+      units.add(VideoGenConfirmUnit(pendingAnswer!));
       turnMessages.clear();
       pendingAnswer = null;
       return;
@@ -1338,6 +1400,8 @@ class AgentTurnBlock extends StatelessWidget {
               imagePath: answer!.imagePath,
               imagePaths: answer!.imagePaths, // 生图/多图回答（≤10 张横排）
               audioPath: answer!.audioPath,
+              videoPath: answer!.videoPath, // 工坊视频投递（视频卡渲染）
+              genMeta: answer!.genMeta, // 音乐气泡分流（kind=='music'）
               inferenceStats: answer!.inferenceStats,
               // 页脚集中到回合尾动作区（一条信息一个家）。
               showFooter: false,
@@ -1404,6 +1468,8 @@ class AgentTurnBlock extends StatelessWidget {
             imagePath: answer!.imagePath,
             imagePaths: answer!.imagePaths, // 生图/多图回答（≤10 张横排）
             audioPath: answer!.audioPath,
+            videoPath: answer!.videoPath, // 工坊视频投递（视频卡渲染）
+            genMeta: answer!.genMeta, // 音乐/视频气泡分流
             inferenceStats: answer!.inferenceStats,
             // 页脚集中到回合尾动作区（一条信息一个家）。
             showFooter: false,

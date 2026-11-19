@@ -60,18 +60,23 @@ void main() {
       expect(m['openai-remote']!.kind, 'remote');
     });
 
-    test('admission（2026-11-07 收紧）：4B 级 ctx≤512 放行、>512 拦；1.7B@16384 放行', () {
+    test('admission（2026-11-07 收紧 + 2026-11-17 包线）：4B 级 ctx≤512 放行、>512 拦；小模型 ≤8192 放行、超档收敛', () {
       // 2026-11-07 本机实锤翻转旧口径（「4096 实测放行」不成立）：
       // Qwen3-4B@4096 首请求即 L0 UNINITIALIZED 500、Spark@4096 预算非确定性
       // 塌 0.42（bindings 旧档已按 stable 语义收回）；4B 确定档 = ctx≤512
-      // （Spark warm ≈6 t/s 复测）。1.7B/2B 不受影响（22+ t/s 全 ctx 健康）。
+      // （Spark warm ≈6 t/s 复测）。小模型（1.7B/2B）≤8192 健康（多级 decode
+      // 图验证档 15 t/s）；「全 ctx 健康」旧口径已翻转——2026-11-17 装机实锤
+      // LFM3-1.7B@16384 越出多级图包线，退化全 ctx 单图 decode 2.27 t/s。
       final npu = bundledManifests()['wangcai-npu']!;
       expect(npu.checkAdmission(ctx: 512, paramsB: 4.0), isEmpty,
           reason: 'ctx≤512 是 4B 确定可用档');
       expect(npu.checkAdmission(ctx: 768, paramsB: 4.0), isNotEmpty,
           reason: '768 即需 level 1024 图——4B 预算墙');
       expect(npu.checkAdmission(ctx: 8192, paramsB: 4.0), isNotEmpty);
-      expect(npu.checkAdmission(ctx: 16384, paramsB: 1.7), isEmpty);
+      expect(npu.checkAdmission(ctx: 8192, paramsB: 1.7), isEmpty,
+          reason: '8192 在多级 decode 图验证包线内，小模型放行');
+      expect(npu.checkAdmission(ctx: 16384, paramsB: 1.7), isNotEmpty,
+          reason: '超包线不再放行：全 ctx 单图 decode 2.27 t/s（装机实锤）');
     });
 
     test('admission 模型维度（2026-11-07）：Spark 4B 在 NPU 深上下文拦、ctx≤512 放行，CUDA/Vulkan 不受影响', () {
@@ -356,11 +361,17 @@ void main() {
           measuredCtx: 4096);
       expect(measured.violations, isEmpty,
           reason: '实测上探闭环不受兜底影响：measuredCtx ≥ ctx 规则让位');
-      // 1.7B 主打线不受兜底机制影响（全 ctx 健康）。
+      // 1.7B 主打线：包线内（≤8192）不受兜底机制影响；超包线（16384）由
+      // 包线规则收敛到 8192 验证档（2026-11-17 全 ctx 单图 2.27 t/s 实锤，
+      // 「全 ctx 健康」旧口径翻案）。
       final lfm = npu.evaluateAdmission(
-          ctx: 16384, paramsB: 1.7, modelFile: 'LFM3-1.7B-Q4_K_M.gguf');
+          ctx: 8192, paramsB: 1.7, modelFile: 'LFM3-1.7B-Q4_K_M.gguf');
       expect(lfm.violations, isEmpty);
       expect(lfm.fallbackCtx, isNull);
+      final lfmDeep = npu.evaluateAdmission(
+          ctx: 16384, paramsB: 1.7, modelFile: 'LFM3-1.7B-Q4_K_M.gguf');
+      expect(lfmDeep.violations, isNotEmpty);
+      expect(lfmDeep.fallbackCtx, 8192, reason: '超包线收敛到验证档再加载');
     });
   });
 

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -9,6 +10,8 @@ import '../services/share_service.dart';
 import '../tts/edge_tts_service.dart' show EdgeTtsService;
 import 'image_actions.dart';
 import 'image_preview.dart';
+import 'music_bubble.dart';
+import 'video_bubble.dart';
 import 'todo_card.dart';
 import 'context_menu_region.dart';
 
@@ -38,7 +41,15 @@ class ChatBubble extends StatelessWidget {
   final List<String>? imagePaths;
   final List<String>? attachments;
   final String? audioPath;
+
+  /// 工坊视频资产路径（仅工坊投递写入，无历史语义冲突；非空即渲染
+  /// [VideoBubbleCard]，genMeta 提供参数摘要与深链数据）。
+  final String? videoPath;
   final InferenceStats? inferenceStats;
+
+  /// 消息 genMeta 原文（音乐气泡分流判据：kind=='music' → [MusicBubblePlayer]；
+  /// null/脏 JSON → audioPath 走既有语音标记渲染，向后兼容老消息）。
+  final String? genMeta;
 
   /// 本气泡所属会话 id（普通聊天/用户消息带，智能体回合气泡通常 null）。
   ///
@@ -62,7 +73,9 @@ class ChatBubble extends StatelessWidget {
     this.imagePaths,
     this.attachments,
     this.audioPath,
+    this.videoPath,
     this.inferenceStats,
+    this.genMeta,
     this.conversationId,
     this.onBranch,
   });
@@ -72,11 +85,44 @@ class ChatBubble extends StatelessWidget {
   /// 工具活动消息（🔧 前缀，智能体模式工具轮）。
   bool get _isToolActivity => !_isUser && content.startsWith('🔧');
 
-  /// 可播报：assistant 普通文本回答（排除工具活动/思考存档/待办卡/计划卡）。
+  /// 音乐消息（genMeta.kind=='music'；audioPath 与语音回复共用字段，
+  /// 分流必须在 genMeta——脏 JSON 一律按非音乐处理）。
+  bool get _isMusicMessage {
+    final g = genMeta;
+    if (g == null || g.isEmpty) return false;
+    try {
+      final j = jsonDecode(g);
+      return j is Map && j['kind'] == 'music';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// 音乐消息的 genMeta Map（脏 JSON 回空表；仅 _isMusicMessage 真时消费）。
+  Map<String, dynamic> get _musicMeta {
+    try {
+      final j = jsonDecode(genMeta ?? '');
+      if (j is Map<String, dynamic>) return j;
+    } catch (_) {}
+    return const {};
+  }
+
+  /// 工坊视频气泡的 genMeta Map（脏 JSON 回空表）。
+  Map<String, dynamic> get _videoMeta {
+    try {
+      final j = jsonDecode(genMeta ?? '');
+      if (j is Map<String, dynamic>) return j;
+    } catch (_) {}
+    return const {};
+  }
+
+  /// 可播报：assistant 普通文本回答（排除工具活动/思考存档/待办卡/计划卡/
+  /// 音乐消息——音乐有自己的播放器，TTS 读摘要没有意义）。
   bool get _canSpeak =>
       !_isUser &&
       !isStreaming &&
       content.length > 1 &&
+      !_isMusicMessage &&
       !content.startsWith('🔧') &&
       !content.startsWith('💭') &&
       !content.startsWith('☑') &&
@@ -157,8 +203,14 @@ class ChatBubble extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // 语音消息标记（端侧语音理解）
-                      if (audioPath != null && audioPath!.isNotEmpty) ...[
+                      // 音乐消息 → 播放器气泡（genMeta.kind=='music' 分流；
+                      // 否则按语音标记渲染，向后兼容）。
+                      if (audioPath != null &&
+                          audioPath!.isNotEmpty &&
+                          _isMusicMessage) ...[
+                        MusicBubblePlayer(
+                            path: audioPath!, meta: _musicMeta),
+                      ] else if (audioPath != null && audioPath!.isNotEmpty) ...[
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
@@ -180,6 +232,11 @@ class ChatBubble extends StatelessWidget {
                           ],
                         ),
                         const SizedBox(height: 6),
+                      ],
+                      // 工坊视频 → 视频卡（videoPath 仅工坊投递写入，
+                      // 非空即渲染；动作行含「在工坊打开」深链）。
+                      if (videoPath != null && videoPath!.isNotEmpty) ...[
+                        VideoBubbleCard(path: videoPath!, meta: _videoMeta),
                       ],
                       // Show image if present（用户上传与生图 assistant 消息
                       // 共用此渲染路径）；多图 ≤10 依次展示。

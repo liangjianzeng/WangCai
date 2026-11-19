@@ -31,6 +31,12 @@ import '../agent/session/store.dart' show JsonlSessionStore;
 import '../providers/settings_provider.dart' show settingsProvider;
 import '../providers/image_gen_provider.dart' show ImageGenJob, imageGenJobsProvider;
 import '../services/image_gen_service.dart' show kImageGenSlashPrefix;
+import '../services/music_gen_service.dart' show kMusicGenSlashPrefix;
+import '../services/video_gen_service.dart' show kVideoGenSlashPrefix;
+import '../providers/music_gen_provider.dart'
+    show MusicGenJob, musicGenJobsProvider;
+import '../providers/video_gen_provider.dart'
+    show VideoGenJob, videoGenJobsProvider;
 import '../services/attachment_service.dart'
     show kMaxAttachments, kSupportedExtensions;
 import 'package:window_manager/window_manager.dart';
@@ -61,6 +67,8 @@ import '../widgets/agent_workflow.dart';
 import '../widgets/approval_card.dart';
 import '../widgets/chat_bubble.dart';
 import '../widgets/image_gen_confirm_card.dart';
+import '../widgets/music_gen_confirm_card.dart';
+import '../widgets/video_gen_confirm_card.dart';
 import '../widgets/image_preview.dart';
 import '../widgets/rail/rail_scaffold.dart';
 import '../plugins/panel/plugins_screen.dart';
@@ -72,6 +80,7 @@ import '../widgets/conversation_stats_bar.dart';
 import '../widgets/context_menu_region.dart';
 import '../widgets/trajectory_view.dart';
 import 'settings_screen.dart';
+import 'workshop/workshop_screen.dart'; // 创作工坊（三模态生成全屏壳）
 // 插件平台（P2）：宿主在这里只"挖洞"，不认识任何具体插件。
 import '../plugins/plugin_host.dart';
 import '../plugins/plugin_input_icon.dart';
@@ -149,6 +158,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   /// 诊断文案，比 UI 层静默拦截更可诊断；Linux 未填地址同样先放进来）。
   bool get _imageGenEnabledNow =>
       ref.read(settingsProvider).imageGenEnabled;
+
+  /// 生曲入口可用性（/曲 命令；P0 不设 chip——输入栏已有 🎨，方案 §10.4）。
+  bool get _musicGenEnabledNow =>
+      ref.read(settingsProvider).musicGenEnabled;
+
+  /// 出片入口可用性（/影 命令，v2.1 P1；工坊视频开关同源）。
+  bool get _videoGenEnabledNow =>
+      ref.read(settingsProvider).workshopVideoEnabled;
 
   /// 智能体附件（≤5 个，WP-A）。
   final List<String> _selectedFilePaths = [];
@@ -847,6 +864,50 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       return;
     }
 
+    // ---- 入口①：音乐生成（「/曲 」前缀；P0 仅命令无 chip，方案 §10.4）----
+    // 与生图同款确定性直调：扩写（服务端 format_input）→ 确认卡 → 生曲。
+    if (text.startsWith(kMusicGenSlashPrefix) && text.isNotEmpty) {
+      if (!_musicGenEnabledNow) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: const Text('音乐生成未启用/未配置（设置 → API 接入 → 音乐生成）',
+                style: TextStyle(color: Colors.white))));
+        return;
+      }
+      FocusScope.of(context).unfocus();
+      _textController.clear();
+      _drafts.remove(_currentConversationId);
+      setState(() {
+        _selectedImagePaths.clear();
+        _selectedFilePaths.clear();
+      });
+      await ref
+          .read(chatNotifierProvider.notifier)
+          .generateMusicDirect(_currentConversationId, text);
+      return;
+    }
+
+    // ---- 入口①：视频生成（「/影 」前缀，v2.1 P1）----
+    // 同款确定性直调：四源扩写（scene/motion/camera）→ 确认卡 → 出片。
+    if (text.startsWith(kVideoGenSlashPrefix) && text.isNotEmpty) {
+      if (!_videoGenEnabledNow) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: const Text('视频生成未启用（工坊 → 多模态设置 → 视频生成）',
+                style: TextStyle(color: Colors.white))));
+        return;
+      }
+      FocusScope.of(context).unfocus();
+      _textController.clear();
+      _drafts.remove(_currentConversationId);
+      setState(() {
+        _selectedImagePaths.clear();
+        _selectedFilePaths.clear();
+      });
+      await ref
+          .read(chatNotifierProvider.notifier)
+          .generateVideoDirect(_currentConversationId, text);
+      return;
+    }
+
     // 插件接管（chain 槽 `app.composer.takeover`）：先问一圈"这段输入你接不接"。
     // 没有插件填这个槽时 resolveTakeover 返回 null —— 行为与今天逐字一致。
     final takeover = resolveTakeover(
@@ -1235,6 +1296,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               tooltip: '会话',
               onTap: () => _openRail('chats'),
               badge: anyRunning || anyWaiting),
+        ),
+        // 创作工坊（creation-workshop-plan §5.1，2026-11-16；同日用户复裁
+        // 挪至会话正下方——生成业务是会话的直接延续，排在模型管理之前）：
+        // 三模态生成独立全屏入口，聊天保留遥控器语义。
+        RailIconButton(
+          item: RailItem(
+              icon: Icons.palette_outlined,
+              tooltip: '创作工坊',
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => const WorkshopScreen()))),
         ),
         // 模型管理类入口紧跟会话、在智能体之前（2026-10-25 用户定案：
         // 本地模型优先的产品形态，模型是第一公民，先进模型再谈智能体）。
@@ -2443,9 +2514,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         // 入口①生图占位（**临时态不落库**，评审定案）：当前会话有任务才渲染。
         final imageJob =
             ref.watch(imageGenJobsProvider)[_currentConversationId];
+        // 入口①生曲占位（同款临时态；musicGenJobsProvider 不入库）。
+        final musicJob =
+            ref.watch(musicGenJobsProvider)[_currentConversationId];
+        // 入口①出片占位（v2.1 P1；videoGenJobsProvider 同款临时态）。
+        final videoJob =
+            ref.watch(videoGenJobsProvider)[_currentConversationId];
         final extraItem = (pendingQuestion != null ? 1 : 0) +
             (simpleChatThinking ? 1 : 0) +
-            (imageJob != null ? 1 : 0);
+            (imageJob != null ? 1 : 0) +
+            (musicJob != null ? 1 : 0) +
+            (videoJob != null ? 1 : 0);
         return MediaQuery(
           data: MediaQuery.of(context)
               .copyWith(textScaler: TextScaler.linear(textScale)),
@@ -2458,21 +2537,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             padding: const EdgeInsets.symmetric(vertical: 8),
             itemCount: units.length + extraItem,
             itemBuilder: (context, index) {
-              // 末项区：提问卡 / 简单聊天流式思考卡 / 生图占位卡（最末）。
+              // 末项区：提问卡 / 简单聊天流式思考卡 / 生图+生曲+出片占位卡。
               if (index >= units.length) {
-                if (imageJob != null &&
-                    index == units.length + extraItem - 1) {
-                  return _buildImageGenJobCard(imageJob);
-                }
-                if (simpleChatThinking &&
-                    pendingQuestion == null &&
-                    index == units.length) {
-                  return Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: ThinkingStreamCard(ui: uiState, live: true),
-                  );
-                }
-                return _buildPendingQuestionCard();
+                final tail = <Widget>[
+                  if (pendingQuestion != null) _buildPendingQuestionCard(),
+                  if (simpleChatThinking && pendingQuestion == null)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: ThinkingStreamCard(ui: uiState, live: true),
+                    ),
+                  if (imageJob != null) _buildImageGenJobCard(imageJob),
+                  if (musicJob != null) _buildMusicGenJobCard(musicJob),
+                  if (videoJob != null) _buildVideoGenJobCard(videoJob),
+                ];
+                final i = index - units.length;
+                return i < tail.length ? tail[i] : const SizedBox.shrink();
               }
               final unit = units[index];
               final isLiveTurn =
@@ -2488,6 +2567,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     imagePaths: message.imagePaths,
                     attachments: message.attachments,
                     audioPath: message.audioPath,
+                    videoPath: message.videoPath,
                     inferenceStats: message.inferenceStats,
                     conversationId: _currentConversationId,
                   ),
@@ -2505,6 +2585,42 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                     onRegenerate: () => ref
                         .read(chatNotifierProvider.notifier)
                         .regenerateImageRewrite(
+                            _currentConversationId, message.id),
+                  ),
+                MusicGenConfirmUnit(:final message) => MusicGenConfirmCard(
+                    message: message,
+                    busy: musicJob != null,
+                    onConfirm: (editedPrompt, editedLyrics, durationSec) =>
+                        ref
+                            .read(chatNotifierProvider.notifier)
+                            .confirmMusicGen(
+                                _currentConversationId, message.id,
+                                editedPrompt: editedPrompt,
+                                editedLyrics: editedLyrics,
+                                durationSec: durationSec),
+                    onUseOriginal: () => ref
+                        .read(chatNotifierProvider.notifier)
+                        .confirmMusicGen(_currentConversationId, message.id,
+                            useOriginal: true),
+                    onRegenerate: () => ref
+                        .read(chatNotifierProvider.notifier)
+                        .regenerateMusicFormat(
+                            _currentConversationId, message.id),
+                  ),
+                VideoGenConfirmUnit(:final message) => VideoGenConfirmCard(
+                    message: message,
+                    busy: videoJob != null,
+                    onConfirm: (channels) => ref
+                        .read(chatNotifierProvider.notifier)
+                        .confirmVideoGen(_currentConversationId, message.id,
+                            channels: channels),
+                    onUseOriginal: () => ref
+                        .read(chatNotifierProvider.notifier)
+                        .confirmVideoGen(_currentConversationId, message.id,
+                            useOriginal: true),
+                    onRegenerate: () => ref
+                        .read(chatNotifierProvider.notifier)
+                        .regenerateVideoRewrite(
                             _currentConversationId, message.id),
                   ),
                 TurnUnit(:final tools, :final answer, :final thinking,
@@ -2789,6 +2905,84 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 onPressed: () => ref
                     .read(chatNotifierProvider.notifier)
                     .cancelImageGen(),
+                child: const Text('取消'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 入口①生曲占位卡（与生图同款临时态；取消 = 掐断轮询/下载——服务端
+  /// 无 cancel 端点，任务自然完成仅占一次队列，结果丢弃）。
+  Widget _buildMusicGenJobCard(MusicGenJob job) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(
+            children: [
+              const SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  '🎵 正在写歌（约 ${job.duration}s）…'
+                  '（已 ${job.elapsedSecs(DateTime.now())}s'
+                  '；首次加载模型需更久）',
+                  style: TextStyle(
+                      fontSize: 13, color: theme.colorScheme.onSurfaceVariant),
+                ),
+              ),
+              TextButton(
+                onPressed: () => ref
+                    .read(chatNotifierProvider.notifier)
+                    .cancelMusicGen(),
+                child: const Text('取消'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// 入口①出片占位卡（v2.1 P1，生图/生曲同款临时态；取消 = 掐断在飞请求，
+  /// 壳队列任务不受影响）。分钟级任务：耗时按分钟粒度提示。
+  Widget _buildVideoGenJobCard(VideoGenJob job) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: Row(
+            children: [
+              const SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  '🎬 正在渲染 ${job.duration}s ${job.size}…'
+                  '（已 ${job.elapsedSecs(DateTime.now())}s'
+                  '；消费级卡分钟级，可切页签干别的）',
+                  style: TextStyle(
+                      fontSize: 13, color: theme.colorScheme.onSurfaceVariant),
+                ),
+              ),
+              TextButton(
+                onPressed: () => ref
+                    .read(chatNotifierProvider.notifier)
+                    .cancelVideoGen(),
                 child: const Text('取消'),
               ),
             ],

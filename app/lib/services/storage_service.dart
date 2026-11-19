@@ -89,7 +89,12 @@ class StorageService {
   Future<Database> _init() async {
     return await openDatabase(
       databasePath(),
-      version: 9,
+      // v10（创作工坊视频交付）：**必须随新列 bump**——onUpgrade 只在
+      // user_version < version 时触发，v9 不 bump 则 videoPath 的列级幂等
+      // ALTER 对存量库永远不执行（2026-11-17 装机实锤：老库发消息全挂
+      // 「table messages has no column named videoPath」，新库走 onCreate
+      // 无恙——只有升级用户炸）。加列忘 bump 版本 = 升级用户全量发送失败。
+      version: 10,
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
     );
@@ -158,6 +163,11 @@ class StorageService {
     if (!names.contains('genMeta')) {
       await db.execute("ALTER TABLE messages ADD COLUMN genMeta TEXT");
     }
+    // v10（创作工坊视频交付）：videoPath 列——工坊视频资产本地路径
+    // （genMeta.kind=='video' 气泡消费）。同一套列级幂等纪律，缺了才补。
+    if (!names.contains('videoPath')) {
+      await db.execute("ALTER TABLE messages ADD COLUMN videoPath TEXT");
+    }
     // v7（v0.0.3 项目层级）：conversations 加 projectId 列（项目归属）。
     // 与 messages 列同一套幂等纪律：列级检查，缺了才补，绝不撞 duplicate。
     final convCols = await db.rawQuery('PRAGMA table_info(conversations)');
@@ -213,6 +223,7 @@ class StorageService {
         visionPaths TEXT,
         attachments TEXT,
         audioPath TEXT,
+        videoPath TEXT,
         createdAt INTEGER NOT NULL,
         isStreaming INTEGER DEFAULT 0,
         inferenceStats TEXT,
@@ -354,6 +365,7 @@ class StorageService {
       visionPaths: _decodeList(r['visionPaths']),
       attachments: _decodeList(r['attachments']),
       audioPath: r['audioPath'] as String?,
+      videoPath: r['videoPath'] as String?,
       timestamp: DateTime.fromMillisecondsSinceEpoch(r['createdAt'] as int),
       isStreaming: (r['isStreaming'] as int?) == 1,
       inferenceStats: statsJson != null && statsJson.isNotEmpty
@@ -430,6 +442,7 @@ class StorageService {
       'attachments':
           msg.attachments == null ? null : jsonEncode(msg.attachments),
       'audioPath': msg.audioPath,
+      'videoPath': msg.videoPath,
       'createdAt': msg.timestamp.millisecondsSinceEpoch,
       'isStreaming': msg.isStreaming ? 1 : 0,
       'inferenceStats': msg.inferenceStats != null

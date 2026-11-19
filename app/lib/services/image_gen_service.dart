@@ -53,6 +53,14 @@ const String kImageGenDefaultModel = '';
 /// SecureApiKeyStore 的密钥 id（前缀 `wangcai.apikey.` 由 store 拼）。
 const String kImageGenApiKeyId = 'unsloth-image';
 
+/// API 网关密钥 id（方案 v2.1 §6：imagegen-gateway——openaiSync 族网关，
+/// 与本地壳 key 分开，网关 key 不泄漏给本地壳；只进 SecureApiKeyStore）。
+const String kImageGenGatewayApiKeyId = 'imagegen-gateway';
+
+/// :8899 壳一实例三角色的 chat 档模型名（/v1/chat/completions 的 model
+/// 字段宽松，此常量仅占位；扩写 loadedLlm 源用）。
+const String kImageGenChatModelId = 'Qwen3-VL-8B-Instruct';
+
 /// 一次生图调用的配置快照（来自 InferenceSettings + 安全存储，调用方负责
 /// 取新值；[apiKey] 仅内存态）。
 class ImageGenConfig {
@@ -153,15 +161,23 @@ class ImageGenHealth {
 
   /// 人读诊断（绿/红文案直接用）。
   final String message;
+
+  /// /api/health 的 `model_status`（ready/loading/…，creation-workshop-plan
+  /// §3.2）：加载态 health 仍回 200，引擎状态条必须看这个字段分「就绪/装载中」。
+  /// 空串 = 服务端没回该字段（按就绪处理）。
+  final String modelStatus;
   const ImageGenHealth({
     required this.reachable,
     required this.authorized,
     this.modelCount = 0,
     this.models = const [],
     required this.message,
+    this.modelStatus = '',
   });
 
   bool get ok => reachable && authorized;
+  bool get loading =>
+      modelStatus.isNotEmpty && modelStatus != 'ready' && modelStatus != 'healthy';
 }
 
 class ImageGenService {
@@ -200,6 +216,7 @@ class ImageGenService {
   }
 
   /// 队列化执行一次生图；返回已落盘的本地 PNG 路径与溯源参数。
+  /// [source] 记进 sidecar（workshop/chat/agent，creation-workshop-plan §4.2）。
   Future<ImageGenResult> generate({
     required ImageGenConfig config,
     required String prompt,
@@ -207,9 +224,10 @@ class ImageGenService {
     String? negative,
     int? seed,
     int n = 1,
+    String source = 'chat',
   }) {
     return _enqueue(() =>
-        _generate(config, prompt, size, negative, seed, n));
+        _generate(config, prompt, size, negative, seed, n, source));
   }
 
   Future<T> _enqueue<T>(Future<T> Function() job) {
@@ -226,6 +244,7 @@ class ImageGenService {
     String? negative,
     int? seed,
     int n,
+    String source,
   ) async {
     final promptTrimmed = prompt.trim();
     if (promptTrimmed.isEmpty) {
@@ -309,6 +328,27 @@ class ImageGenService {
         final file = File(
             p.join(dir.path, 'img-$ts-${actualSeed}_${i + 1}.png'));
         await file.writeAsBytes(bytes, flush: true);
+        // sidecar 参数（creation-workshop-plan §4.2，音乐侧同款）：画廊回放数据源。
+        try {
+          await File('${file.path}.json').writeAsString(
+            jsonEncode({
+              'mode': 'image',
+              'prompt': promptTrimmed,
+              'params': {
+                'size': effectiveSize,
+                'seed': actualSeed,
+                'n': count,
+                if (negative != null && negative.trim().isNotEmpty)
+                  'negative': negative.trim(),
+              },
+              'model': model.isEmpty ? 'server-default' : model,
+              'engine': 'imagegen',
+              'source': source,
+              'createdAt': DateTime.now().toIso8601String(),
+            }),
+            flush: true,
+          );
+        } catch (_) {}
         paths.add(file.path);
       }
       sw.stop();
@@ -384,11 +424,14 @@ class ImageGenService {
           authorized: false,
           message: '未启用或未配置地址');
     }
+    var modelStatus = '';
     try {
-      await _dio.get<dynamic>('$base/api/health',
+      final healthResp = await _dio.get<dynamic>('$base/api/health',
           options: Options(
               receiveTimeout: const Duration(seconds: 6),
               sendTimeout: const Duration(seconds: 6)));
+      final dynamic hb = healthResp.data;
+      if (hb is Map) modelStatus = hb['model_status']?.toString() ?? '';
     } on DioException catch (e) {
       final ex = _fromDio(e);
       return ImageGenHealth(
@@ -421,6 +464,7 @@ class ImageGenService {
           authorized: true,
           modelCount: ids.isEmpty ? (list is List ? list.length : 0) : ids.length,
           models: ids,
+          modelStatus: modelStatus,
           message: '已连接（${ids.isEmpty ? (list is List ? list.length : 0) : ids.length} 个模型）');
     } on DioException catch (e) {
       final code = e.response?.statusCode ?? 0;
@@ -432,10 +476,12 @@ class ImageGenService {
       }
       // /v1/models 个别网关实现缺失：health 已过即视为可用（保守放行）。
       return ImageGenHealth(
-          reachable: true, authorized: true, message: '已连接（模型列表不可用：HTTP $code）');
+          reachable: true, authorized: true, modelStatus: modelStatus,
+          message: '已连接（模型列表不可用：HTTP $code）');
     } catch (e) {
       return ImageGenHealth(
-          reachable: true, authorized: true, message: '已连接（模型列表不可用：$e）');
+          reachable: true, authorized: true, modelStatus: modelStatus,
+          message: '已连接（模型列表不可用：$e）');
     }
   }
 

@@ -10,7 +10,10 @@ import '../agent/mcp/mcp_client.dart' show McpServerConfig;
 import '../models/agent_persona.dart';
 import '../models/api_model.dart';
 import '../models/local_model.dart';
+import '../models/model_registry.dart';
 import 'image_gen_service.dart' show kImageGenDefaultModel;
+import 'music_gen_service.dart' show kMusicGenDefaultModel;
+import 'video_gen_service.dart' show kVideoGenDefaultModel;
 
 /// 推理引擎相关的用户设置（GPU 加速开??+ 卸载层数 + 后端选择 + 上下文大小）??
 ///
@@ -508,6 +511,138 @@ class InferenceSettings {
   /// 主模型是本地引擎档时跳过扩写直发。
   final String imageGenRewriteModelId;
 
+  // ---- 音乐生成（ACE-Step，docs/music-gen-integration-plan.md）----
+
+  /// 音乐生成总开关（默认关；开启后「/曲」入口与 generate_music 工具才
+  /// 可用——与 imageGenEnabled 同一门控语义）。
+  final bool musicGenEnabled;
+
+  /// 生曲服务地址（tools/musicgen-server，默认 8900）。空串 = Windows
+  /// 回落 [kMusicGenDefaultBaseUrl]，其余平台视为未配置（提示手填 LAN 地址）。
+  final String musicGenBaseUrl;
+
+  /// 生曲 DiT 模型名（`GET /v1/models` 可列实际 id，如 acestep-v15-turbo）。
+  final String musicGenModel;
+
+  /// 默认生曲时长档（秒，kMusicGenDurations 之一；脏值回落 120）。
+  final int musicGenDefaultDuration;
+
+  /// 生曲扩写开关（默认开）：「/曲」发送后先经服务端 `/format_input`
+  /// LM 增强并出确认卡，用户过目/改词再生曲；关 = 直发。扩写失败自动
+  /// 直发，永不阻塞（与 imageGenRewriteEnabled 同款降级纪律）。
+  final bool musicGenFormatEnabled;
+
+  // ---- 创作工坊 · 视频模态（docs/creation-workshop-plan.md，2026-11-16）----
+  // 图像/音乐连接配置**复用** imageGen*/musicGen* 字段（配置单一来源纪律），
+  // 这里只新增视频模态与工坊行为字段。密钥一律只进 SecureApiKeyStore。
+
+  /// 视频生成总开关（默认关；工坊视频页签与引擎状态条芯片依此门控）。
+  final bool workshopVideoEnabled;
+
+  /// 视频服务地址（tools/videogen-server，默认 8901）。空串 = Windows
+  /// 回落本机默认（三模态同款地址语义）。
+  final String workshopVideoBaseUrl;
+
+  /// 视频模型档（ltx-video-2b/wan-t2v-1.3b/wan-i2v-1.3b/wan-t2v-14b；
+  /// `api:` 前缀 = API 兜底网关，密钥走网关档 id）。
+  final String workshopVideoModel;
+
+  /// API 兜底网关地址（workshopVideoModel 为 `api:` 档时生效；空 = 回落
+  /// workshopVideoBaseUrl——网关与本地壳可同机共部署）。
+  final String workshopVideoApiBaseUrl;
+
+  /// 视频默认时长档（秒，kVideoGenDurations 之一；脏值回落 5）。
+  final int workshopVideoDefaultDuration;
+
+  /// 视频默认分辨率档（WxH，kVideoGenSizes 之一；脏值回落 832x480）。
+  final String workshopVideoDefaultSize;
+
+  /// 工坊批量数记忆（1-4；生成按钮「×N」默认值）。
+  final int workshopDefaultBatch;
+
+  // ---- 统一扩写框架（docs/prompt-expansion-plan.md v2.1，2026-11-17）----
+  // 四源（serverNative/loadedLlm/localNpu/api）× 三模态；每模态可钉源、
+  // 可配提问模式与模型。字段存储留在 InferenceSettings（UI 归属挪工坊
+  // 「多模态设置」页，见 §7），旧设置零迁移。
+
+  /// 音乐扩写源：auto | serverNative | loadedLlm | localNpu | api。
+  final String promptRewriteSourceMusic;
+
+  /// 图像扩写源（同上取值）。
+  final String promptRewriteSourceImage;
+
+  /// 视频扩写源（同上取值；auto 链落 loadedLlm :8899）。
+  final String promptRewriteSourceVideo;
+
+  /// 音乐扩写模型（localNpu = 本地模型库 id；api = apiModels 档 id；
+  /// loadedLlm 的 :8899 TE 档无需填）。
+  final String promptRewriteModelMusic;
+
+  /// 图像扩写模型（同上语义）。
+  final String promptRewriteModelImage;
+
+  /// 视频扩写模型（同上语义）。
+  final String promptRewriteModelVideo;
+
+  /// 音乐提问模式：auto（默认，缺口才问）| off | always。
+  final String promptClarifyMusic;
+
+  /// 图像提问模式（同上取值）。
+  final String promptClarifyImage;
+
+  /// 视频提问模式（同上取值）。
+  final String promptClarifyVideo;
+
+  /// 本地 NPU 扩写模型自动加载策略：ask（默认，页签内一键加载）|
+  /// workshopOpen（进工坊即预载）| never。无 NPU 能力整机忽略。
+  final String localNpuAutoLoad;
+
+  // ---- API 直驱三场景（方案 §6/§11.1；密钥只进 SecureApiKeyStore，
+  // id：kImageGenGatewayApiKeyId / kMusicGenGatewayApiKeyId / 视频既有）----
+
+  /// 图像生成路由：auto | localShell | api。
+  final String imageGenRoute;
+
+  /// 音乐生成路由（同上取值）。
+  final String musicGenRoute;
+
+  /// 视频生成路由（同上取值；既有 `api:` 前缀档优先）。
+  final String videoGenRoute;
+
+  /// 图像 API 网关地址（openaiSync 族 /v1/images/generations；空 = 未配置）。
+  final String imageGenApiBaseUrl;
+
+  /// 音乐 API 网关地址（asyncTask 族 release_task/query_result 契约；
+  /// 空 = 未配置）。
+  final String musicGenApiBaseUrl;
+
+  /// 当月 API 生成计数（错峰泄压/账务透明，仅本地计数——键 music|image|video）。
+  final Map<String, int> apiGenCounts;
+
+  /// 计数归属月份（YYYY-MM；跨月自动清零）。
+  final String apiGenMonth;
+
+  // ---- 画廊策略（§11.4 拍板收编进「多模态设置」）----
+
+  /// 清理建议阈值（天；资产落盘超期且未收藏 = 建议清理）。
+  final int galleryCleanupDays;
+
+  /// 删除是否弹确认（默认开——「删除提示确认即可」纪律）。
+  final bool galleryDeleteConfirm;
+
+  /// 删除时是否提示「被 N 个成片引用」（lineage）。
+  final bool galleryReferenceHint;
+
+  /// BGM 合成时音乐淡出时长（秒，MV/BGM 壳端 ffmpeg 用）。
+  final int videoBgmFadeSec;
+
+  /// 提问 chip 用户自沉淀词库（id → 追加词；「多模态设置」可重置）。
+  final Map<String, List<String>> promptVocabAdditions;
+
+  /// 生成模型候选注册表（去写死——出厂模板 kDefaultModelRegistry 起步，
+  /// 用户可增删改；本地候选以壳 /v1/models 实列为准校验）。
+  final List<GenerationModelEntry> generationModelRegistry;
+
   /// 危险命令策略：'deny'（默认，黑名单直接拒绝）/ 'ask'（转用户审批）。
   final String dangerousCommandPolicy;
 
@@ -645,6 +780,41 @@ class InferenceSettings {
     this.imageGenDefaultSize = '1024x1024',
     this.imageGenRewriteEnabled = true,
     this.imageGenRewriteModelId = '',
+    this.musicGenEnabled = false,
+    this.musicGenBaseUrl = '',
+    this.musicGenModel = kMusicGenDefaultModel,
+    this.musicGenDefaultDuration = 120,
+    this.musicGenFormatEnabled = true,
+    this.workshopVideoEnabled = false,
+    this.workshopVideoBaseUrl = '',
+    this.workshopVideoModel = kVideoGenDefaultModel,
+    this.workshopVideoApiBaseUrl = '',
+    this.workshopVideoDefaultDuration = 5,
+    this.workshopVideoDefaultSize = '832x480',
+    this.workshopDefaultBatch = 1,
+    this.promptRewriteSourceMusic = 'auto',
+    this.promptRewriteSourceImage = 'auto',
+    this.promptRewriteSourceVideo = 'auto',
+    this.promptRewriteModelMusic = '',
+    this.promptRewriteModelImage = '',
+    this.promptRewriteModelVideo = '',
+    this.promptClarifyMusic = 'auto',
+    this.promptClarifyImage = 'auto',
+    this.promptClarifyVideo = 'auto',
+    this.localNpuAutoLoad = 'ask',
+    this.imageGenRoute = 'auto',
+    this.musicGenRoute = 'auto',
+    this.videoGenRoute = 'auto',
+    this.imageGenApiBaseUrl = '',
+    this.musicGenApiBaseUrl = '',
+    this.apiGenCounts = const {},
+    this.apiGenMonth = '',
+    this.galleryCleanupDays = 90,
+    this.galleryDeleteConfirm = true,
+    this.galleryReferenceHint = true,
+    this.videoBgmFadeSec = 2,
+    this.promptVocabAdditions = const {},
+    List<GenerationModelEntry>? generationModelRegistry,
     this.devWorkspaceId = 'default',
     List<SshConfig>? sshConfigs,
     List<AdbTarget>? adbTargets,
@@ -657,7 +827,9 @@ class InferenceSettings {
         localModels = localModels ?? const [],
         agentToolsByModel = agentToolsByModel ?? const {},
         agentByModel = agentByModel ?? const {},
-        agentPersonas = agentPersonas ?? const [];
+        agentPersonas = agentPersonas ?? const [],
+        generationModelRegistry =
+            generationModelRegistry ?? kDefaultModelRegistry;
 
   /// 便捷读取：按 id 取 SSH 配置（空 id / 找不到 → null）。
   SshConfig? sshConfigFor(String? id) {
@@ -835,6 +1007,41 @@ class InferenceSettings {
     String? imageGenDefaultSize,
     bool? imageGenRewriteEnabled,
     String? imageGenRewriteModelId,
+    bool? musicGenEnabled,
+    String? musicGenBaseUrl,
+    String? musicGenModel,
+    int? musicGenDefaultDuration,
+    bool? musicGenFormatEnabled,
+    bool? workshopVideoEnabled,
+    String? workshopVideoBaseUrl,
+    String? workshopVideoModel,
+    String? workshopVideoApiBaseUrl,
+    int? workshopVideoDefaultDuration,
+    String? workshopVideoDefaultSize,
+    int? workshopDefaultBatch,
+    String? promptRewriteSourceMusic,
+    String? promptRewriteSourceImage,
+    String? promptRewriteSourceVideo,
+    String? promptRewriteModelMusic,
+    String? promptRewriteModelImage,
+    String? promptRewriteModelVideo,
+    String? promptClarifyMusic,
+    String? promptClarifyImage,
+    String? promptClarifyVideo,
+    String? localNpuAutoLoad,
+    String? imageGenRoute,
+    String? musicGenRoute,
+    String? videoGenRoute,
+    String? imageGenApiBaseUrl,
+    String? musicGenApiBaseUrl,
+    Map<String, int>? apiGenCounts,
+    String? apiGenMonth,
+    int? galleryCleanupDays,
+    bool? galleryDeleteConfirm,
+    bool? galleryReferenceHint,
+    int? videoBgmFadeSec,
+    Map<String, List<String>>? promptVocabAdditions,
+    List<GenerationModelEntry>? generationModelRegistry,
     String? devWorkspaceId,
     List<SshConfig>? sshConfigs,
     List<AdbTarget>? adbTargets,
@@ -978,6 +1185,59 @@ class InferenceSettings {
           imageGenRewriteEnabled ?? this.imageGenRewriteEnabled,
       imageGenRewriteModelId:
           imageGenRewriteModelId ?? this.imageGenRewriteModelId,
+      musicGenEnabled: musicGenEnabled ?? this.musicGenEnabled,
+      musicGenBaseUrl: musicGenBaseUrl ?? this.musicGenBaseUrl,
+      musicGenModel: musicGenModel ?? this.musicGenModel,
+      musicGenDefaultDuration:
+          musicGenDefaultDuration ?? this.musicGenDefaultDuration,
+      musicGenFormatEnabled:
+          musicGenFormatEnabled ?? this.musicGenFormatEnabled,
+      workshopVideoEnabled:
+          workshopVideoEnabled ?? this.workshopVideoEnabled,
+      workshopVideoBaseUrl:
+          workshopVideoBaseUrl ?? this.workshopVideoBaseUrl,
+      workshopVideoModel: workshopVideoModel ?? this.workshopVideoModel,
+      workshopVideoApiBaseUrl:
+          workshopVideoApiBaseUrl ?? this.workshopVideoApiBaseUrl,
+      workshopVideoDefaultDuration: workshopVideoDefaultDuration ??
+          this.workshopVideoDefaultDuration,
+      workshopVideoDefaultSize:
+          workshopVideoDefaultSize ?? this.workshopVideoDefaultSize,
+      workshopDefaultBatch:
+          workshopDefaultBatch ?? this.workshopDefaultBatch,
+      promptRewriteSourceMusic:
+          promptRewriteSourceMusic ?? this.promptRewriteSourceMusic,
+      promptRewriteSourceImage:
+          promptRewriteSourceImage ?? this.promptRewriteSourceImage,
+      promptRewriteSourceVideo:
+          promptRewriteSourceVideo ?? this.promptRewriteSourceVideo,
+      promptRewriteModelMusic:
+          promptRewriteModelMusic ?? this.promptRewriteModelMusic,
+      promptRewriteModelImage:
+          promptRewriteModelImage ?? this.promptRewriteModelImage,
+      promptRewriteModelVideo:
+          promptRewriteModelVideo ?? this.promptRewriteModelVideo,
+      promptClarifyMusic: promptClarifyMusic ?? this.promptClarifyMusic,
+      promptClarifyImage: promptClarifyImage ?? this.promptClarifyImage,
+      promptClarifyVideo: promptClarifyVideo ?? this.promptClarifyVideo,
+      localNpuAutoLoad: localNpuAutoLoad ?? this.localNpuAutoLoad,
+      imageGenRoute: imageGenRoute ?? this.imageGenRoute,
+      musicGenRoute: musicGenRoute ?? this.musicGenRoute,
+      videoGenRoute: videoGenRoute ?? this.videoGenRoute,
+      imageGenApiBaseUrl: imageGenApiBaseUrl ?? this.imageGenApiBaseUrl,
+      musicGenApiBaseUrl: musicGenApiBaseUrl ?? this.musicGenApiBaseUrl,
+      apiGenCounts: apiGenCounts ?? this.apiGenCounts,
+      apiGenMonth: apiGenMonth ?? this.apiGenMonth,
+      galleryCleanupDays: galleryCleanupDays ?? this.galleryCleanupDays,
+      galleryDeleteConfirm:
+          galleryDeleteConfirm ?? this.galleryDeleteConfirm,
+      galleryReferenceHint:
+          galleryReferenceHint ?? this.galleryReferenceHint,
+      videoBgmFadeSec: videoBgmFadeSec ?? this.videoBgmFadeSec,
+      promptVocabAdditions:
+          promptVocabAdditions ?? this.promptVocabAdditions,
+      generationModelRegistry:
+          generationModelRegistry ?? this.generationModelRegistry,
       adbTargets: adbTargets ?? this.adbTargets,
       devWorkspaceId: devWorkspaceId ?? this.devWorkspaceId,
       sshConfigs: clearSshConfig ? const [] : (sshConfigs ?? this.sshConfigs),
@@ -1098,6 +1358,43 @@ class InferenceSettings {
         'imageGenDefaultSize': imageGenDefaultSize,
         'imageGenRewriteEnabled': imageGenRewriteEnabled,
         'imageGenRewriteModelId': imageGenRewriteModelId,
+        'musicGenEnabled': musicGenEnabled,
+        'musicGenBaseUrl': musicGenBaseUrl,
+        'musicGenModel': musicGenModel,
+        'musicGenDefaultDuration': musicGenDefaultDuration,
+        'musicGenFormatEnabled': musicGenFormatEnabled,
+        'workshopVideoEnabled': workshopVideoEnabled,
+        'workshopVideoBaseUrl': workshopVideoBaseUrl,
+        'workshopVideoModel': workshopVideoModel,
+        'workshopVideoApiBaseUrl': workshopVideoApiBaseUrl,
+        'workshopVideoDefaultDuration': workshopVideoDefaultDuration,
+        'workshopVideoDefaultSize': workshopVideoDefaultSize,
+        'workshopDefaultBatch': workshopDefaultBatch,
+        'promptRewriteSourceMusic': promptRewriteSourceMusic,
+        'promptRewriteSourceImage': promptRewriteSourceImage,
+        'promptRewriteSourceVideo': promptRewriteSourceVideo,
+        'promptRewriteModelMusic': promptRewriteModelMusic,
+        'promptRewriteModelImage': promptRewriteModelImage,
+        'promptRewriteModelVideo': promptRewriteModelVideo,
+        'promptClarifyMusic': promptClarifyMusic,
+        'promptClarifyImage': promptClarifyImage,
+        'promptClarifyVideo': promptClarifyVideo,
+        'localNpuAutoLoad': localNpuAutoLoad,
+        'imageGenRoute': imageGenRoute,
+        'musicGenRoute': musicGenRoute,
+        'videoGenRoute': videoGenRoute,
+        'imageGenApiBaseUrl': imageGenApiBaseUrl,
+        'musicGenApiBaseUrl': musicGenApiBaseUrl,
+        'apiGenCounts': apiGenCounts,
+        'apiGenMonth': apiGenMonth,
+        'galleryCleanupDays': galleryCleanupDays,
+        'galleryDeleteConfirm': galleryDeleteConfirm,
+        'galleryReferenceHint': galleryReferenceHint,
+        'videoBgmFadeSec': videoBgmFadeSec,
+        'promptVocabAdditions': promptVocabAdditions,
+        'generationModelRegistry': [
+          for (final e in generationModelRegistry) e.toJson(),
+        ],
         'adbTargets': [for (final t in adbTargets) t.toJson()],
         'devWorkspaceId': devWorkspaceId,
         'sshConfigs': [for (final c in sshConfigs) c.toJson()],
@@ -1298,6 +1595,63 @@ class InferenceSettings {
           json['imageGenDefaultSize'] as String? ?? '1024x1024',
       imageGenRewriteEnabled: json['imageGenRewriteEnabled'] as bool? ?? true,
       imageGenRewriteModelId: json['imageGenRewriteModelId'] as String? ?? '',
+      musicGenEnabled: json['musicGenEnabled'] as bool? ?? false,
+      musicGenBaseUrl: json['musicGenBaseUrl'] as String? ?? '',
+      musicGenModel: json['musicGenModel'] as String? ?? kMusicGenDefaultModel,
+      musicGenDefaultDuration:
+          json['musicGenDefaultDuration'] as int? ?? 120,
+      musicGenFormatEnabled: json['musicGenFormatEnabled'] as bool? ?? true,
+      workshopVideoEnabled: json['workshopVideoEnabled'] as bool? ?? false,
+      workshopVideoBaseUrl: json['workshopVideoBaseUrl'] as String? ?? '',
+      workshopVideoModel:
+          json['workshopVideoModel'] as String? ?? kVideoGenDefaultModel,
+      workshopVideoApiBaseUrl:
+          json['workshopVideoApiBaseUrl'] as String? ?? '',
+      workshopVideoDefaultDuration:
+          json['workshopVideoDefaultDuration'] as int? ?? 5,
+      workshopVideoDefaultSize:
+          json['workshopVideoDefaultSize'] as String? ?? '832x480',
+      workshopDefaultBatch: json['workshopDefaultBatch'] as int? ?? 1,
+      promptRewriteSourceMusic:
+          json['promptRewriteSourceMusic'] as String? ?? 'auto',
+      promptRewriteSourceImage:
+          json['promptRewriteSourceImage'] as String? ?? 'auto',
+      promptRewriteSourceVideo:
+          json['promptRewriteSourceVideo'] as String? ?? 'auto',
+      promptRewriteModelMusic:
+          json['promptRewriteModelMusic'] as String? ?? '',
+      promptRewriteModelImage:
+          json['promptRewriteModelImage'] as String? ?? '',
+      promptRewriteModelVideo:
+          json['promptRewriteModelVideo'] as String? ?? '',
+      promptClarifyMusic: json['promptClarifyMusic'] as String? ?? 'auto',
+      promptClarifyImage: json['promptClarifyImage'] as String? ?? 'auto',
+      promptClarifyVideo: json['promptClarifyVideo'] as String? ?? 'auto',
+      localNpuAutoLoad: json['localNpuAutoLoad'] as String? ?? 'ask',
+      imageGenRoute: json['imageGenRoute'] as String? ?? 'auto',
+      musicGenRoute: json['musicGenRoute'] as String? ?? 'auto',
+      videoGenRoute: json['videoGenRoute'] as String? ?? 'auto',
+      imageGenApiBaseUrl: json['imageGenApiBaseUrl'] as String? ?? '',
+      musicGenApiBaseUrl: json['musicGenApiBaseUrl'] as String? ?? '',
+      apiGenCounts: (json['apiGenCounts'] as Map<String, dynamic>?)
+              ?.map((k, v) => MapEntry(k, (v as num?)?.toInt() ?? 0)) ??
+          const {},
+      apiGenMonth: json['apiGenMonth'] as String? ?? '',
+      galleryCleanupDays:
+          _clampInt(json['galleryCleanupDays'], 7, 3650, 90),
+      galleryDeleteConfirm: json['galleryDeleteConfirm'] as bool? ?? true,
+      galleryReferenceHint: json['galleryReferenceHint'] as bool? ?? true,
+      videoBgmFadeSec: _clampInt(json['videoBgmFadeSec'], 0, 10, 2),
+      promptVocabAdditions:
+          (json['promptVocabAdditions'] as Map<String, dynamic>?)
+                  ?.map((k, v) => MapEntry(
+                      k,
+                      v is List
+                          ? v.map((e) => e.toString()).toList()
+                          : const <String>[])) ??
+              const {},
+      generationModelRegistry:
+          _parseGenerationRegistry(json['generationModelRegistry']),
       adbTargets: parseAdbTargets(json['adbTargets']),
       devWorkspaceId: json['devWorkspaceId'] as String? ?? 'default',
       // 新版列表优先；旧版单配置自动迁移为列表首项。
@@ -1397,6 +1751,18 @@ class InferenceSettings {
   }
 
   /// 解析 API 模型列表；缺字段/格式非法时返回空列表（不崩）??
+  /// 解析生成模型候选注册表（方案 v2.1 §3.2 去写死）；键缺失（老 settings）
+  /// = 出厂模板，显式空列表 = 用户清空（尊重之）。坏条目静默丢弃。
+  static List<GenerationModelEntry> _parseGenerationRegistry(Object? raw) {
+    if (raw is! List) return kDefaultModelRegistry;
+    final list = <GenerationModelEntry>[];
+    for (final e in raw) {
+      final entry = GenerationModelEntry.fromJson(e);
+      if (entry != null) list.add(entry);
+    }
+    return list;
+  }
+
   static List<ApiModelConfig> _parseApiModels(Object? raw) {
     if (raw is! List) return const [];
     final list = <ApiModelConfig>[];

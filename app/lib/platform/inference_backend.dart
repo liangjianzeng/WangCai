@@ -23,6 +23,10 @@ abstract class InferenceBackend {
   ///  - [mmprojPath]/[draftPath]：视觉塔 / 投机草稿（模型级配置，非全局开关）；
   ///  - [customArgs]：模型级自定义尾参（追加在 argsTemplate 之后）；
   ///  - [engineId]：引擎钉选（null = Auto 路由；命中失败回落 Auto 并留痕）。
+  ///  - [device]：OV 设备族钉选（'NPU' | 'CPU'，2026-11-17 用户拍板「工坊本地
+  ///    加载只给 CPU/NPU/API，不给 GPU」）——非空时候选过滤到 OV NPU 引擎族
+  ///    （Vulkan/CUDA 物理不可入选）且 EngineConfig.device 强制取该值；
+  ///    null = 走 defaultConfig/preset 原链。
   /// 手机端参数组（gpuBackend/vkNoSubgroup/nUbatch/moe*/enableGpu/enableMtp）
   /// 已随 Phase 3「手机参数链路删除」退场。
   Future<bool> loadModel(
@@ -34,6 +38,7 @@ abstract class InferenceBackend {
     String? draftPath,
     List<String>? customArgs,
     String? engineId,
+    String? device,
   });
 
   Future<void> unloadModel();

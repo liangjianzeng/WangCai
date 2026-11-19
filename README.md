@@ -95,6 +95,7 @@ WangCai 的判断是：这是一道**工程**鸿沟，不是硬件鸿沟。
 | **App 模型清单扩容：2B/4B 线（2026-11-07）** | ✅ **NPU 预置区扩到 8 条 preset + 目录补齐下载地址**：manifest 新增 `neohorse-1-4b`（TokenRhythm NeoHorse-1 4B Q4_K_M 2.5GB，262k ctx，留位未实测，通用 4B admission 自动接管：ctx≤512 放行、>512 拦）与 `qwen3.5-2b`（unsloth MTP UD-Q4_K_XL 1.29GB，同 qwen35 混合架构——GatedDeltaNet opset 风险与 4B 实锤同源 [defect-npu-qwen35-b12034](docs/defect-npu-qwen35-b12034.md)，2B 不预设结论、按「错放危害<错拦」不加家族禁入）；catalog 补 `Qwen3-4B-Q4_K_M` 下载条目（官方 Qwen 仓三镜像，sha256=本机已验证文件实测且与官方 HF LFS oid 逐位一致——此前 NPU 预置区缺文件却无处可下，用户只能手动放文件）；qwen3.5-2b 条目同步修到下载契约（魔搭置首 / `resolve/master` / 钉 sha，原 hf-mirror 置首+裸下载）。下载契约测试扩到 6 预置（落盘名命中 glob / 三镜像分支 / ±2% 字节带），全锦 1434/23/0 |
 | **生图整合（2026-11-10）** | ✅ **Win/Linux 双端可用，同一份 Dart**：聊天区两入口——🎨 chip /「/图 提示词」确定性直调（不经 LLM，简单聊天模式可用、零 token）+ 智能体 `generate_image` 工具（LLM 判断该配图时自主调用，未启用/断连不注册、不幻觉）。服务端 = Unsloth Studio OpenAI 兼容 `POST /v1/images/generations`（Qwen-Image-2.1-Turbo Q5_K_M 8 步 Turbo；1024² 实测 17–29 s、2048² ≈105 s，n≤4 单飞队列串行），seed/尺寸/耗时随消息落库可溯源复现；设置「API 接入 → 图像生成」测连接绿灯，断连 chip 置灰带原因；图片复制/另存三处入口（动作行 / 右键 / 全屏预览）。Windows 本机 `127.0.0.1:8888` 或 Tailscale 远端均可（tailnet 内填 **http** 方案） |
 | **生图主线升级「8899 壳一实例三角色」+ 扩写确认流（2026-11-12/13）** | ✅ **扩写流全链路实测交付**：`tools/imagegen-server` 8899 壳新增 `/v1/chat/completions`——扩写、轻量聊天（与生图共用同一份常驻 Qwen3-VL），主推链路，unsloth 8888 保留可选（其 TE 拆头不可扩写，源码实证在壳 README）。🎨/「/图」两态化：口语先经 `ImagePromptRewriter` 扩写 → **确认卡**（可编辑/🎨 生图/用原话/重扩）→ 确认才出图；扩写不可用/超时自动直发**永不阻塞**；开关与扩写模型档在设置「图像生成」节；智能体 `generate_image` 不过确认流（自主回合不卡人机）。**实测**：chat 真端点非流式/流式绿（**int4 TE 上卡 2.0s/80token**；CPU 档 20.8s、显存 0 MiB）、壳契约 25/25、app 新用例 21/21 + 全量回归绿；TE bf16 17G 实证 16GB 卡 bf16 上卡不可行 → **生图档已收口**：`QI_TE_INT4=1`（TE nf4 6.3G 常驻）+ DiT GGUF 5.4G + VAE，**1024² 连续两张 37~39s/张、显存峰值 13.9G 无增长**（壳 README 收口记录节） |
+| **生曲主线：ACE-Step 1.5 音乐生成全链路（2026-11-16）** | ✅ **真机验证收口**：`tools/musicgen-server` :8900 **启动壳**直连 ACE-Step 1.5（**MIT**，词曲唱一体）原生异步 API——`release_task` → 轮询 → `/v1/audio` 下载，端点零重实现；扩写在模型内（`/format_input` 5Hz LM），app 侧零扩写代码。聊天区「**/曲 描述**」→ 确认卡（服务端 LM 歌曲蓝图：风格+歌词可编辑/🎵 生曲/用原话/重扩）→ 出歌 → **气泡内播放器**（audioplayers 零新依赖，genMeta `kind=='music'` 分流）；智能体 `generate_music` 工具同款纪律。**实测（5060Ti）**：模型 ModelScope 9.6GB 直连 12.5min、GPU **5.9G 常驻**、smoke 8/8、10s 样本热机 **14.1s**、**120s 中文歌词完整歌 ~100s**（120.02s/48kHz stereo/128kbps 实证）；app 新用例 32/32 + 全量回归 1533 绿。**与生图栈 16GB 显存互斥错峰**（13.9G+8-9G>16G）。方案 docs/music-gen-integration-plan.md · 壳 README 口径 |
 
 精度主缺陷的完整攻坚记录是这个仓库最有价值的资产之一：从"logits 被压平、K 缓存第 0 行错八个
 数量级"出发，历经 scatter / conv 算子 / DQ / RMS 池化 / 广播 tile 一连串被证伪的假设，最终钉死在
@@ -179,7 +180,11 @@ LFM3-1.7B `Q4_K_M`（1049 MB）· 24 层（13 门控短卷积 + 5 滑动窗口@2
 DiT GGUF>` 起服 → 设置「API 接入 → 图像生成」填 `http://127.0.0.1:8899` → 「模型服务」加一档
 baseUrl `http://127.0.0.1:8899/v1` 的 API 模型并在「扩写模型」下拉选中，🎨/「/图」即走
 扩写→确认卡→出图（见 [tools/imagegen-server/README](tools/imagegen-server/README.md)；
-unsloth 8888 可选链路见 [生图整合方案](docs/image-gen-integration-plan.md)）。硬件门槛见[硬件要求](#硬件要求)。
+unsloth 8888 可选链路见 [生图整合方案](docs/image-gen-integration-plan.md)）。想试试生曲（ACE-Step，
+MIT）：`tools\musicgen-server\start.ps1` 起服（首启自动拉模型约 10G）→ 设置「API 接入 → 音乐生成」
+填 `http://127.0.0.1:8900`，「/曲 给旺财写首歌」即走扩写→确认卡（可改词）→出歌→气泡内播放
+（见 [tools/musicgen-server/README](tools/musicgen-server/README.md)；⚠️ 生图/生曲 16GB 显存同卡
+互斥错峰）。硬件门槛见[硬件要求](#硬件要求)。
 
 > CUDA / Vulkan 外挂引擎不随安装器分发，在 App 内「引擎商店」按需下载；NPU 引擎与 OpenVINO 运行时始终随包。
 

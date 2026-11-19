@@ -1,0 +1,1230 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>汪柴 × ACE-Step 音乐生成整合方案</title>
+<style>
+:root { --accent:#e8853d; --accent-dark:#c96a26; --ink:#24292f; --muted:#6a737d;
+  --line:#e3e6ea; --bg:#f6f7f9; --card:#ffffff; --code-bg:#f2f4f7; }
+* { box-sizing:border-box; }
+html { scroll-behavior:smooth; }
+body { margin:0; background:var(--bg); color:var(--ink);
+  font:15px/1.75 -apple-system,"Segoe UI","Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif; }
+.wrap { max-width:1020px; margin:0 auto; padding:0 24px 64px; }
+header.hero { background:linear-gradient(135deg,#2b2520 0%,#4a3421 55%,#c96a26 100%);
+  color:#fff; padding:44px 24px 38px; margin-bottom:28px; }
+header.hero .wrap { padding-bottom:0; }
+.hero h1 { margin:0 0 10px; font-size:27px; letter-spacing:.5px; }
+.hero .sub { color:#f2d9c2; font-size:13.5px; line-height:1.9; max-width:900px; }
+.hero .badges { margin-top:14px; }
+.badge { display:inline-block; background:rgba(255,255,255,.14); border:1px solid rgba(255,255,255,.25);
+  border-radius:999px; padding:2px 12px; font-size:12.5px; margin-right:8px; color:#fff; }
+.badge.hl { background:#e8853d; border-color:#e8853d; }
+.badge.ok { background:#2e7d32; border-color:#2e7d32; }
+.card { background:#fff; border:1px solid #e3e6ea; border-radius:10px;
+  padding:30px 36px 40px; box-shadow:0 1px 3px rgba(0,0,0,.04); }
+nav.toc { background:#fbfaf8; border:1px solid #e3e6ea; border-left:4px solid #e8853d;
+  border-radius:8px; padding:16px 22px; margin:0 0 30px; font-size:13.5px; }
+nav.toc .toc-title { font-weight:700; margin-bottom:8px; color:#c96a26; }
+nav.toc ul { list-style:none; margin:0; padding-left:18px; }
+nav.toc ul.toc-top { padding-left:0; columns:2; column-gap:36px; }
+nav.toc li { margin:3px 0; break-inside:avoid; }
+nav.toc a { color:#57606a; text-decoration:none; }
+nav.toc a:hover { color:#c96a26; text-decoration:underline; }
+h2 { font-size:20px; margin:44px 0 14px; padding-bottom:8px;
+  border-bottom:2px solid #e3e6ea; scroll-margin-top:16px; }
+h2::before { content:""; display:inline-block; width:5px; height:18px; background:#e8853d;
+  border-radius:2px; margin-right:10px; transform:translateY(2px); }
+h3 { font-size:16.5px; margin:28px 0 10px; color:#1f2328; scroll-margin-top:16px; }
+p { margin:10px 0; }
+a { color:#c96a26; }
+a:hover { text-decoration:underline; }
+hr { border:none; border-top:1px solid #e3e6ea; margin:30px 0; }
+blockquote { margin:14px 0; padding:10px 18px; background:#fff8f2; color:#5b4a3a;
+  border-left:4px solid #e8853d; border-radius:0 6px 6px 0; font-size:14px; }
+blockquote p { margin:6px 0; }
+table { border-collapse:collapse; width:100%; margin:14px 0; font-size:13.8px; }
+th,td { border:1px solid #e3e6ea; padding:7px 11px; text-align:left; vertical-align:top; }
+th { background:#f2f4f7; font-weight:700; }
+tbody tr:nth-child(even) { background:#fafbfc; }
+code { background:#f2f4f7; border-radius:4px; padding:1.5px 6px;
+  font:12.8px/1.6 Consolas,"JetBrains Mono","Cascadia Mono",monospace; }
+.codehilite { background:#f8f9fb; border:1px solid #e3e6ea; border-radius:8px;
+  padding:13px 16px; overflow-x:auto; margin:14px 0; }
+.codehilite pre { margin:0; }
+.codehilite code { background:none; padding:0; font-size:12.8px; }
+ul,ol { padding-left:26px; }
+li { margin:5px 0; }
+footer.doc-footer { text-align:center; color:#6a737d; font-size:12.5px; margin-top:36px; }
+@media print { body { background:#fff; } .card { border:none; box-shadow:none; padding:0; }
+  nav.toc { display:none; } }
+pre { line-height: 125%; }
+td.linenos .normal { color: #666666; background-color: transparent; padding-left: 5px; padding-right: 5px; }
+span.linenos { color: #666666; background-color: transparent; padding-left: 5px; padding-right: 5px; }
+td.linenos .special { color: #000000; background-color: #ffffc0; padding-left: 5px; padding-right: 5px; }
+span.linenos.special { color: #000000; background-color: #ffffc0; padding-left: 5px; padding-right: 5px; }
+.codehilite .hll { background-color: #ffffcc }
+.codehilite { background: #f0f0f0; }
+.codehilite .c { color: #60A0B0; font-style: italic } /* Comment */
+.codehilite .err { border: 1px solid #F00 } /* Error */
+.codehilite .k { color: #007020; font-weight: bold } /* Keyword */
+.codehilite .o { color: #666 } /* Operator */
+.codehilite .ch { color: #60A0B0; font-style: italic } /* Comment.Hashbang */
+.codehilite .cm { color: #60A0B0; font-style: italic } /* Comment.Multiline */
+.codehilite .cp { color: #007020 } /* Comment.Preproc */
+.codehilite .cpf { color: #60A0B0; font-style: italic } /* Comment.PreprocFile */
+.codehilite .c1 { color: #60A0B0; font-style: italic } /* Comment.Single */
+.codehilite .cs { color: #60A0B0; background-color: #FFF0F0 } /* Comment.Special */
+.codehilite .gd { color: #A00000 } /* Generic.Deleted */
+.codehilite .ge { font-style: italic } /* Generic.Emph */
+.codehilite .ges { font-weight: bold; font-style: italic } /* Generic.EmphStrong */
+.codehilite .gr { color: #F00 } /* Generic.Error */
+.codehilite .gh { color: #000080; font-weight: bold } /* Generic.Heading */
+.codehilite .gi { color: #00A000 } /* Generic.Inserted */
+.codehilite .go { color: #888 } /* Generic.Output */
+.codehilite .gp { color: #C65D09; font-weight: bold } /* Generic.Prompt */
+.codehilite .gs { font-weight: bold } /* Generic.Strong */
+.codehilite .gu { color: #800080; font-weight: bold } /* Generic.Subheading */
+.codehilite .gt { color: #04D } /* Generic.Traceback */
+.codehilite .kc { color: #007020; font-weight: bold } /* Keyword.Constant */
+.codehilite .kd { color: #007020; font-weight: bold } /* Keyword.Declaration */
+.codehilite .kn { color: #007020; font-weight: bold } /* Keyword.Namespace */
+.codehilite .kp { color: #007020 } /* Keyword.Pseudo */
+.codehilite .kr { color: #007020; font-weight: bold } /* Keyword.Reserved */
+.codehilite .kt { color: #902000 } /* Keyword.Type */
+.codehilite .m { color: #40A070 } /* Literal.Number */
+.codehilite .s { color: #4070A0 } /* Literal.String */
+.codehilite .na { color: #4070A0 } /* Name.Attribute */
+.codehilite .nb { color: #007020 } /* Name.Builtin */
+.codehilite .nc { color: #0E84B5; font-weight: bold } /* Name.Class */
+.codehilite .no { color: #60ADD5 } /* Name.Constant */
+.codehilite .nd { color: #555; font-weight: bold } /* Name.Decorator */
+.codehilite .ni { color: #D55537; font-weight: bold } /* Name.Entity */
+.codehilite .ne { color: #007020 } /* Name.Exception */
+.codehilite .nf { color: #06287E } /* Name.Function */
+.codehilite .nl { color: #002070; font-weight: bold } /* Name.Label */
+.codehilite .nn { color: #0E84B5; font-weight: bold } /* Name.Namespace */
+.codehilite .nt { color: #062873; font-weight: bold } /* Name.Tag */
+.codehilite .nv { color: #BB60D5 } /* Name.Variable */
+.codehilite .ow { color: #007020; font-weight: bold } /* Operator.Word */
+.codehilite .w { color: #BBB } /* Text.Whitespace */
+.codehilite .mb { color: #40A070 } /* Literal.Number.Bin */
+.codehilite .mf { color: #40A070 } /* Literal.Number.Float */
+.codehilite .mh { color: #40A070 } /* Literal.Number.Hex */
+.codehilite .mi { color: #40A070 } /* Literal.Number.Integer */
+.codehilite .mo { color: #40A070 } /* Literal.Number.Oct */
+.codehilite .sa { color: #4070A0 } /* Literal.String.Affix */
+.codehilite .sb { color: #4070A0 } /* Literal.String.Backtick */
+.codehilite .sc { color: #4070A0 } /* Literal.String.Char */
+.codehilite .dl { color: #4070A0 } /* Literal.String.Delimiter */
+.codehilite .sd { color: #4070A0; font-style: italic } /* Literal.String.Doc */
+.codehilite .s2 { color: #4070A0 } /* Literal.String.Double */
+.codehilite .se { color: #4070A0; font-weight: bold } /* Literal.String.Escape */
+.codehilite .sh { color: #4070A0 } /* Literal.String.Heredoc */
+.codehilite .si { color: #70A0D0; font-style: italic } /* Literal.String.Interpol */
+.codehilite .sx { color: #C65D09 } /* Literal.String.Other */
+.codehilite .sr { color: #235388 } /* Literal.String.Regex */
+.codehilite .s1 { color: #4070A0 } /* Literal.String.Single */
+.codehilite .ss { color: #517918 } /* Literal.String.Symbol */
+.codehilite .bp { color: #007020 } /* Name.Builtin.Pseudo */
+.codehilite .fm { color: #06287E } /* Name.Function.Magic */
+.codehilite .vc { color: #BB60D5 } /* Name.Variable.Class */
+.codehilite .vg { color: #BB60D5 } /* Name.Variable.Global */
+.codehilite .vi { color: #BB60D5 } /* Name.Variable.Instance */
+.codehilite .vm { color: #BB60D5 } /* Name.Variable.Magic */
+.codehilite .il { color: #40A070 } /* Literal.Number.Integer.Long */</style>
+</head>
+<body>
+<header class="hero"><div class="wrap">
+  <h1>汪柴 × ACE-Step 音乐生成整合方案 🎵</h1>
+  <div class="sub">ACE-Step 1.5（MIT）接入旺财聊天区：双入口 + 确认卡流，客户端纯 Dart 双端同源；
+  服务端启动壳直连原生异步 API，与生图栈 16GB 单卡互斥错峰。</div>
+  <div class="badges">
+    <span class="badge hl">v1.0 · 2026-11-16 实施收口</span><span class="badge ok">真机验证全绿 ✅</span>
+    <span class="badge">评审：产品 + 客户端 + 服务端</span>
+    <span class="badge">母版：image-gen-integration-plan</span>
+  </div>
+</div></header>
+<div class="wrap">
+<nav class="toc"><div class="toc-title">目录</div><ul class="toc-top"><li><a href="#0">0. 与生图方案的差异速览（评审先看这张）</a></li><li><a href="#1">1. 背景与选型</a><ul><li><a href="#11-2026-11">1.1 已验证事实（2026-11 调研，非设想）</a></li><li><a href="#12">1.2 候选模型横评</a></li><li><a href="#13">1.3 选型裁决</a></li></ul></li><li><a href="#2">2. 汪柴代码现状（本方案复用的地基）</a></li><li><a href="#3">3. 总体架构</a></li><li><a href="#4-toolsmusicgen-server">4. 服务端设计（tools/musicgen-server 启动壳）</a><ul><li><a href="#41-imagegen-server">4.1 目录结构（对齐 imagegen-server 的工程形态）</a></li><li><a href="#42-imagegen-startps1">4.2 启动脚本语义（幂等，照 imagegen start.ps1 纪律）</a></li><li><a href="#43-gpu">4.3 显存配档（官方 GPU 分档表 × 本机实况）</a></li><li><a href="#44-windows-imagegen">4.4 Windows 适配坑（提前钉死，均为 imagegen 已踩坑的同款）</a></li><li><a href="#45-readme">4.5 与其他服务的共存矩阵（口径写死进 README）</a></li><li><a href="#46-smoke_testpy">4.6 冒烟脚本（smoke_test.py）</a></li></ul></li><li><a href="#5">5. 客户端详细设计</a><ul><li><a href="#51-musicgenservice-applibservicesmusic_gen_servicedart250">5.1 MusicGenService（新增 app/lib/services/music_gen_service.dart，~250 行）</a></li><li><a href="#52-chat_providerdart">5.2 确认卡流（改 chat_provider.dart，三函数镜像）</a></li><li><a href="#53-home_screendart">5.3 斜杠命令与入口（改 home_screen.dart）</a></li><li><a href="#54-chat_bubbledart-widgetsmusic_bubbledart">5.4 气泡渲染与播放（改 chat_bubble.dart 或新 widgets/music_bubble.dart）</a></li><li><a href="#55-agentbuiltin_toolsgenerate_music_tooldart">5.5 智能体工具（新增 agent/builtin_tools/generate_music_tool.dart）</a></li><li><a href="#56-screensmusic_gen_sectiondart-settings_servicedart">5.6 设置节（新增 screens/music_gen_section.dart + settings_service.dart 六字段）</a></li><li><a href="#57">5.7 与生图链的互斥与联动</a></li></ul></li><li><a href="#6">6. 数据与消息流约定</a></li><li><a href="#7">7. 平台差异矩阵</a></li><li><a href="#8">8. 分期与验收标准</a><ul><li><a href="#p0-2">P0（主链路，约 2 天）</a></li><li><a href="#p1-15">P1（智能体工具 + 打磨，约 1.5 天）</a></li><li><a href="#p2">P2（玩法扩展，择期）</a></li><li><a href="#p3">P3（进阶，择期）</a></li><li><a href="#_1">工作量汇总</a></li></ul></li><li><a href="#9">9. 风险与对策</a></li><li><a href="#10">10. 附录</a><ul><li><a href="#101-ace-step-api-docszhapimd">10.1 ACE-Step 原生 API 契约速查（官方 docs/zh/API.md 整理）</a></li><li><a href="#102">10.2 联调脚本（起服后一键验证）</a></li><li><a href="#103-2026-11-16">10.3 一次性配置备忘（已完成项打勾，2026-11-16）</a></li><li><a href="#104-5">10.4 评审需拍板的 5 个问题</a></li></ul></li><li><a href="#11-2026-11-16">11. 实施收口记录（2026-11-16 全量实施 + 真机验证全绿）</a><ul><li><a href="#111">11.1 真机实测锚定（超时分档据此校准）</a></li><li><a href="#112">11.2 实施中钉死的三坑（上游/环境实锤）</a></li><li><a href="#113">11.3 交付物清单（全部入库）</a></li><li><a href="#114-p2-8">11.4 遗留开放项（P2 按 §8 顺延）</a></li><li><a href="#115-2026-11-16">11.5 质量升级收口（2026-11-16 用户实听裁决）</a></li></ul></li></ul></nav>
+<div class="card">
+<h1 id="ace-step"><a class="toclink" href="#ace-step">汪柴 × ACE-Step 音乐生成整合方案</a></h1>
+<blockquote>
+<p>版本：v1.0 草案（2026-11-15）
+目标评审人：产品 + 客户端 + 服务端
+一句话：把 <strong>ACE-Step 1.5</strong>（MIT 许可的开源音乐基础模型）接入旺财聊天区，
+<strong>复刻生图链路的双入口 + 确认卡形态</strong>，客户端纯 Dart 双端同一份代码；
+服务端只做<strong>启动壳</strong>（直连 ACE-Step 原生异步 API，不重实现端点），
+与生图栈 16GB 单卡<strong>互斥错峰</strong>。
+姊妹文档：<a href="image-gen-integration-plan.md">image-gen-integration-plan.md</a>（形态母版）。</p>
+</blockquote>
+<hr />
+<h2 id="0"><a class="toclink" href="#0">0. 与生图方案的差异速览（评审先看这张）</a></h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>生图（已上线形态）</th>
+<th>生曲（本方案）</th>
+<th>裁决理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>服务端形态</td>
+<td><code>imagegen-server</code> 自建协议壳（diffusers 直调 + OpenAI 协议）</td>
+<td><strong>启动壳</strong>（包官方 <code>acestep-api</code>，端点零重实现）</td>
+<td>ACE-Step 自带生产级 API（队列/鉴权/健康/统计），无缺口可补；再套一层壳=双重排队+双倍运维</td>
+</tr>
+<tr>
+<td>协议形态</td>
+<td>同步单发 <code>/v1/images/generations</code>（b64 一次回）</td>
+<td><strong>异步三步</strong>：<code>release_task</code> → 轮询 <code>query_result</code> → <code>GET /v1/audio</code> 下载</td>
+<td>原生 API 即异步队列模型；整首歌 20~40s，轮询 2s 间隔开销可忽略，客户端一个 service 内聚</td>
+</tr>
+<tr>
+<td>提示词扩写</td>
+<td>app 侧 <code>ImagePromptRewriter</code> + 扩写模型下拉（确认卡流）</td>
+<td><strong>服务端 <code>/format_input</code></strong>（ACE-Step 5Hz LM 原生增强）</td>
+<td>扩写在模型内做：app 侧省掉整个 rewriter 对应物 + apiModels 扩写档配置一整块；确认卡保留（确认前可改词）</td>
+</tr>
+<tr>
+<td>扩写降级纪律</td>
+<td>扩写失败 → 直发原话，永不阻塞</td>
+<td>同款：<code>format_input</code> 失败/LM 未装载 → 直发 <code>release_task</code></td>
+<td>compaction 同源纪律，一条不改</td>
+</tr>
+<tr>
+<td>消息落库</td>
+<td><code>imagePaths</code>（PNG）</td>
+<td><strong><code>audioPath</code>（已存在！语音回复同字段）</strong></td>
+<td><code>ChatMessage</code> 零模型改动；气泡渲染另做音乐形态</td>
+</tr>
+<tr>
+<td>播放</td>
+<td>不需要（看图）</td>
+<td><code>audioplayers</code>（<strong>已在 pubspec</strong>，voice_service 在用）</td>
+<td>零新依赖</td>
+</tr>
+<tr>
+<td>许可</td>
+<td>Qwen 研究许可（商用须向通义申请，README 专节 go/no-go）</td>
+<td><strong>MIT</strong>，免费商用二改</td>
+<td>合规负担清零</td>
+</tr>
+<tr>
+<td>端口</td>
+<td>8888（unsloth）/ 8899（imagegen 壳）</td>
+<td><strong>8900</strong></td>
+<td>三服务互不抢端口</td>
+</tr>
+<tr>
+<td>显存</td>
+<td>生图档峰值 13.9G（TE int4 + DiT GGUF）</td>
+<td>生曲档 ~8-9G（2B DiT + 1.7B LM vllm/pt）</td>
+<td><strong>同卡互斥错峰</strong>（13.9+8 &gt; 16G），口径写进 README 与 health</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="1"><a class="toclink" href="#1">1. 背景与选型</a></h2>
+<h3 id="11-2026-11"><a class="toclink" href="#11-2026-11">1.1 已验证事实（2026-11 调研，非设想）</a></h3>
+<table>
+<thead>
+<tr>
+<th>项</th>
+<th>值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>模型</td>
+<td><a href="https://github.com/ace-step/ACE-Step-1.5">ACE-Step 1.5</a>（ACE Studio × 阶跃星辰，2026 主版本，4 月补 XL 4B 系列）</td>
+</tr>
+<tr>
+<td>许可</td>
+<td><strong>MIT</strong>（商用/二改/再分发零限制）</td>
+</tr>
+<tr>
+<td>架构</td>
+<td>5Hz LM 规划器（Qwen3 底座 0.6B/1.7B/4B）+ DiT（2B 常规 / 4B XL）+ 音频 VAE；LM 做 CoT 元数据/歌词/风格蓝图，DiT 出声</td>
+</tr>
+<tr>
+<td>质量</td>
+<td>官方口径 between Suno v4.5 and Suno v5；1000+ 风格/乐器；50+ 语言歌词（中文实测可唱）</td>
+</tr>
+<tr>
+<td>时长</td>
+<td>10s ~ 600s（10 分钟）</td>
+</tr>
+<tr>
+<td>速度</td>
+<td>A100 &lt;2s/首；RTX 3090 &lt;10s/首（turbo 8 步）；5060Ti 预估 20~40s/首（待实测锚定）</td>
+</tr>
+<tr>
+<td>显存</td>
+<td>2B DiT <strong>&lt;4GB</strong>（基础档）；XL 4B ~9G 权重（≥12G 带 offload / ≥20G 免 offload）；LM 0.6B/1.7B/4B 三档</td>
+</tr>
+<tr>
+<td>自带 API</td>
+<td><strong>FastAPI 异步服务 <code>acestep-api</code></strong>（:8001）：Bearer 鉴权、任务队列（maxsize 200、满则 429）、<code>/health</code>、<code>/v1/models</code>、<code>/v1/stats</code>、<code>/format_input</code>（LM 扩写）、<code>/create_random_sample</code>、编辑任务族（cover/repaint/Vocal2BGM...）、<code>/v1/audio</code> 文件下载</td>
+</tr>
+<tr>
+<td>编辑能力</td>
+<td>翻唱 / 局部重绘 / 人声转伴奏 / 风格参考音频 / LoRA 训练（8 首歌 1 小时 @3090，Gradio 一键）</td>
+</tr>
+<tr>
+<td>ComfyUI</td>
+<td>有社区节点；对本方案无关（旺柴走 API 不走 ComfyUI）</td>
+</tr>
+</tbody>
+</table>
+<h3 id="12"><a class="toclink" href="#12">1.2 候选模型横评</a></h3>
+<table>
+<thead>
+<tr>
+<th>模型</th>
+<th>人声演唱</th>
+<th>中文</th>
+<th>时长</th>
+<th>显存</th>
+<th>API 服务形态</th>
+<th>许可</th>
+<th>裁决</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>ACE-Step 1.5</strong></td>
+<td>✅ 词曲唱一体</td>
+<td>✅ 50+ 语言</td>
+<td>10s~600s</td>
+<td>&lt;4G 起</td>
+<td>✅ 自带异步 REST + LM 扩写端点</td>
+<td>MIT</td>
+<td><strong>主选</strong></td>
+</tr>
+<tr>
+<td>HeartMuLa（2026-01）</td>
+<td>✅</td>
+<td>✅ 中/英/日/韩/西</td>
+<td>≤6min</td>
+<td>8~12G</td>
+<td>✗（ComfyUI 整合包为主）</td>
+<td>开源</td>
+<td>备选：部署最简但无 API 形态，接旺柴反要自建壳</td>
+</tr>
+<tr>
+<td>MiniMax Music 3</td>
+<td>✅</td>
+<td>✅</td>
+<td>≤5min</td>
+<td>未知</td>
+<td>官方平台为主</td>
+<td>待核</td>
+<td>观望：本地部署教程尚薄</td>
+</tr>
+<tr>
+<td>YuE 7B</td>
+<td>✅</td>
+<td>一般</td>
+<td>全歌</td>
+<td>16G+ 紧张</td>
+<td>✗</td>
+<td>开源</td>
+<td>落伍一代，只作对照</td>
+</tr>
+<tr>
+<td>Meta MusicGen</td>
+<td>✗ 纯器乐</td>
+<td>—</td>
+<td>短片段</td>
+<td>低</td>
+<td>无原生服务</td>
+<td>MIT</td>
+<td>不满足「唱歌」核心诉求</td>
+</tr>
+<tr>
+<td>Stable Audio Open 1.5</td>
+<td>✗ 音效/短素材</td>
+<td>—</td>
+<td>≤47s</td>
+<td>低</td>
+<td>有</td>
+<td>STABILITY AI 社区许可（商用受限）</td>
+<td>音效库场景备用，非本方案</td>
+</tr>
+</tbody>
+</table>
+<h3 id="13"><a class="toclink" href="#13">1.3 选型裁决</a></h3>
+<p><strong>主选 ACE-Step 1.5，五条硬理由</strong>：</p>
+<ol>
+<li><strong>MIT</strong>——对比 Qwen-Image 研究许可的商用 go/no-go 负担（见 imagegen README 许可节），合规账直接清零。</li>
+<li><strong>自带生产级 API 服务器</strong>——队列/鉴权/健康/统计/扩写全有，服务端工作从「写壳」降级为「写启动脚本」。</li>
+<li><strong>扩写在模型内</strong>（<code>/format_input</code> 端点 + LM CoT）——旺柴 app 侧不需要音乐版 <code>ImagePromptRewriter</code>。</li>
+<li><strong>16GB 卡能跑</strong>（2B turbo + 1.7B LM），且官方给了按显存的完整配档表。</li>
+<li><strong>编辑能力族</strong>（翻唱/Vocal2BGM/重绘/LoRA）是 P2/P3 玩法的现成地基，一次选型吃到后续三期。</li>
+</ol>
+<p>HeartMuLa 列为备选：若 P0 实测质量不达预期再切（风险见 §9）。</p>
+<hr />
+<h2 id="2"><a class="toclink" href="#2">2. 汪柴代码现状（本方案复用的地基）</a></h2>
+<table>
+<thead>
+<tr>
+<th>地基</th>
+<th>位置</th>
+<th>事实</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>音频字段已存在</strong></td>
+<td><a href="../app/lib/models/chat_message.dart">chat_message.dart:156</a></td>
+<td><code>audioPath</code> + <code>audioMs</code>（语音回复在用），SQLite 序列化齐全——<strong>音乐消息落库零模型改动</strong></td>
+</tr>
+<tr>
+<td>genMeta 溯源列</td>
+<td><a href="../app/lib/models/chat_message.dart">chat_message.dart:175</a></td>
+<td>独立一列（不塞 attachments，2026-11-09 评审定案），生图同款挂 <code>{seed,size,model,prompt}</code>——音乐挂 <code>{seed,duration,model,prompt,lyrics}</code></td>
+</tr>
+<tr>
+<td>占位不落库纪律</td>
+<td><a href="../app/lib/providers/image_gen_provider.dart">image_gen_provider.dart</a></td>
+<td><code>ImageGenJobsProvider</code>（convId→job，杀 App 不留脏消息，500ms 轮询上屏）——音乐版 <code>MusicGenJobsProvider</code> 照抄</td>
+</tr>
+<tr>
+<td>确认卡渲染分流</td>
+<td><a href="../app/lib/widgets/agent_workflow.dart">agent_workflow.dart:44</a></td>
+<td><code>ImageGenConfirmUnit</code> + <code>isPendingImageGenCard</code>（脏 JSON 一律按非卡）——加 <code>MusicGenConfirmUnit</code> 同款</td>
+</tr>
+<tr>
+<td>确认卡状态机</td>
+<td><a href="../app/lib/providers/chat_provider.dart">chat_provider.dart:590-761</a></td>
+<td><code>generateImageDirect</code>（user 落库→扩写→卡）/ <code>confirmImageGen</code>（同 id replace 置 confirmed→起 job）/ <code>regenerateImageRewrite</code>（对 original 重扩不滚雪球）——三函数一一对应</td>
+</tr>
+<tr>
+<td>斜杠命令先例</td>
+<td><a href="../app/lib/services/image_gen_service.dart">image_gen_service.dart:37</a> + <a href="../app/lib/screens/home_screen.dart">home_screen.dart:828</a></td>
+<td><code>kImageGenSlashPrefix</code>（'/图 '）在发送入口消费、chip 模式双轨——加 <code>/曲</code> 同款</td>
+</tr>
+<tr>
+<td>智能体工具先例</td>
+<td><a href="../app/lib/agent/builtin_tools/generate_image_tool.dart">generate_image_tool.dart</a></td>
+<td><code>ToolDefinition{name,parameters,execute,timeout,isConcurrencySafe:false}</code> + 「设置关→不注册→模型看不见→不幻觉调用」+ <strong>不过确认流纪律</strong>（自主回合不卡人机）</td>
+</tr>
+<tr>
+<td>HTTP 客户端范式</td>
+<td><a href="../app/lib/services/image_gen_service.dart">image_gen_service.dart</a></td>
+<td>纯 Dart+dio 零原生依赖（不进 inference_gateway）、单飞 Future 链、CancelToken、超时分档、错误归一化枚举、<code>instanceOverrideForTest</code>/<code>docsDirOverride</code> 注入口</td>
+</tr>
+<tr>
+<td>播放器已在库</td>
+<td><code>app/pubspec.yaml:57</code></td>
+<td><code>audioplayers: ^6.4.0</code>（voice_service/wake_cue/tts 在用）；<code>record: 6.2.1</code>（P2 清唱转伴奏直接可用）</td>
+</tr>
+<tr>
+<td>密钥安全存储</td>
+<td><a href="../app/lib/services/api_key_store.dart">api_key_store.dart</a></td>
+<td><code>SecureApiKeyStore</code>（Win=DPAPI / Android=Keystore / Linux=libsecret），前缀 <code>wangcai.apikey.</code>，key 不进 settings JSON</td>
+</tr>
+<tr>
+<td>设置页分节先例</td>
+<td><a href="../app/lib/screens/image_gen_section.dart">image_gen_section.dart</a></td>
+<td><code>ImageGenSection</code> 按配置渲染 + 测试连接绿灯/红灯——加 <code>MusicGenSection</code> 同款</td>
+</tr>
+<tr>
+<td>落盘目录先例</td>
+<td><a href="../app/lib/services/image_gen_service.dart">image_gen_service.dart:444</a></td>
+<td><code>{文档目录}/imagegen/YYYYMMDD/</code>——音乐 <code>{文档目录}/musicgen/YYYYMMDD/</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>结论</strong>：客户端是纯增量工作（新 service + 确认卡 + 设置节 + 工具），改动存量文件仅
+<code>home_screen</code>（斜杠命令分支）、<code>chat_provider</code>（三函数）、<code>agent_workflow</code>（分流一分支）、
+<code>settings_service</code>（六字段）、<code>builtin_tools</code> 聚合导出——全部有同款先例可照抄。</p>
+<hr />
+<h2 id="3"><a class="toclink" href="#3">3. 总体架构</a></h2>
+<div class="codehilite"><pre><span></span><code>聊天区 (home_screen)
+ ├── 入口①【主·P0】「/曲」命令（🎵 chip 是否加 → §10.4 评审拍板）
+ │      确定性直调，不经过 LLM（简单聊天模式可用、离线可用、零 token）
+ │      → generateMusicDirect：user 落库 → 服务端扩写 → 确认卡 → confirmMusicGen 起 job
+ │
+ └── 入口②【增益·P1】智能体模式 generate_music 工具
+        LLM 判断"该写首歌了"自主调用（不过确认流，与生图同纪律）
+                │
+                ▼
+   lib/services/music_gen_service.dart   ← 唯一实现（纯 Dart + dio）
+        ├─ 配置: MusicGenConfig { enabled, baseUrl, model, defaultDuration, apiKey }
+        ├─ 密钥: SecureApiKeyStore（id = "acestep-music"）
+        ├─ 扩写: POST /format_input（服务端 LM；失败直发，永不阻塞）
+        ├─ 提交: POST /release_task → task_id（客户端固定 batch_size=1）
+        ├─ 轮询: POST /query_result（2s 间隔；0=进行中 1=成功 2=失败）
+        ├─ 下载: GET /v1/audio?path=... → {文档目录}/musicgen/YYYYMMDD/song-&lt;ts&gt;-&lt;seed&gt;.mp3
+        ├─ 健康: GET /health（免鉴权，设置页绿灯/chip 置灰依据）
+        └─ 产出: audioPath + genMeta → assistant 消息入库上屏（气泡内播放）
+                │
+                ▼
+   tools/musicgen-server（启动壳）→ 官方 acestep-api（Windows :8900）
+        └─ ACE-Step 1.5：2B turbo DiT + 5Hz LM 1.7B（队列串行，满 200 则 429）
+</code></pre></div>
+
+<p><strong>模式之争的裁决</strong>（与生图同款，评审重点）：
+- ❌ 只做智能体：依赖 LLM 工具调用质量；端侧小模型/离线时功能消失；参数（时长/歌词）易被传歪。
+- ❌ 只做斜杠命令：智能体讲故事/写诗时无法自主配乐，组合能力缺失。
+- ✅ <strong>一个服务双入口</strong>：入口①保下限（永远可用），入口②提上限（LLM 自主）；共享 <code>MusicGenService</code>，单飞队列天然互斥排队。</p>
+<p><strong>协议形态的裁决</strong>（与生图不同的关键决策）：</p>
+<blockquote>
+<p>生图自建壳是因为 unsloth 端点缺口（TE 拆头不能扩写/聊天）；ACE-Step <strong>无缺口</strong>，
+再套一层协议壳 = 双重排队 + 双倍运维 + 镜像维护一整套端点契约。故：</p>
+</blockquote>
+<ul>
+<li>✅ <code>tools/musicgen-server</code> 只做<strong>启动壳</strong>：幂等脚本（venv→依赖闸→模型下载→按配档起服）+ README 口径 + 冒烟脚本；<strong>端点零重实现</strong>，客户端直连原生异步 API。</li>
+<li>客户端多写的 ~40 行轮询逻辑，换来：少一个 Python 进程、少一层协议镜像、原生队列/429/统计直接可用。</li>
+</ul>
+<hr />
+<h2 id="4-toolsmusicgen-server"><a class="toclink" href="#4-toolsmusicgen-server">4. 服务端设计（tools/musicgen-server 启动壳）</a></h2>
+<h3 id="41-imagegen-server"><a class="toclink" href="#41-imagegen-server">4.1 目录结构（对齐 imagegen-server 的工程形态）</a></h3>
+<div class="codehilite"><pre><span></span><code>tools/musicgen-server/
+├── start.ps1          # Windows 幂等启动（主推，N 卡宿主）
+├── start.sh           # Linux/WSL/DGX Spark
+├── README.md          # 口径文档：配档/显存/接入/互斥/排障（照 imagegen README 模子）
+├── smoke_test.py      # 冒烟脚本（真机起服后全端点过一遍，见 §4.6）
+└── models/            # 模型落盘（ACE-Step 权重 + LM checkpoint）
+</code></pre></div>
+
+<h3 id="42-imagegen-startps1"><a class="toclink" href="#42-imagegen-startps1">4.2 启动脚本语义（幂等，照 imagegen start.ps1 纪律）</a></h3>
+<div class="codehilite"><pre><span></span><code><span class="c"># Windows 宿主（N 卡）：</span>
+<span class="nb">cd </span><span class="n">tools</span><span class="p">\</span><span class="n">musicgen-server</span>
+<span class="p">.\</span><span class="n">start</span><span class="p">.</span><span class="n">ps1</span> <span class="n">-ApiKey</span> <span class="n">sk-wc</span><span class="p">-</span><span class="n">自己的随机串</span>
+<span class="c"># 常用开关：-Port 8900 · -LmModel acestep-5Hz-lm-1.7B · -LmBackend pt</span>
+<span class="c">#          -OffloadToCpu（显存紧）· -TorchIndex cu128（50 系 Blackwell 默认已是）</span>
+</code></pre></div>
+
+<ol>
+<li>建 venv（uv 或 python -m venv）→ 依赖闸（<code>acestep</code> 包 import 得进就跳过安装）</li>
+<li>torch 安装走阿里云镜像直拉（官方源 170KB/s 的坑 imagegen 已踩，cu128 对 50 系 Blackwell 必须）</li>
+<li>模型没落盘自动下载（HuggingFace/ModelScope 双源，落 <code>./models/</code>；2B turbo + 1.7B LM 合计约 10G 级）</li>
+<li>组装 <code>ACESTEP_*</code> 环境变量 → 前台起服（Ctrl+C 停）；启动横幅打印 MIT 许可与「与生图 8899 互斥」提示</li>
+</ol>
+<h3 id="43-gpu"><a class="toclink" href="#43-gpu">4.3 显存配档（官方 GPU 分档表 × 本机实况）</a></h3>
+<table>
+<thead>
+<tr>
+<th>宿主</th>
+<th>DiT</th>
+<th>LM</th>
+<th>backend</th>
+<th>预估显存</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>16GB 单卡（5060Ti 主配方）</strong></td>
+<td>2B turbo</td>
+<td>1.7B</td>
+<td>vllm</td>
+<td>~8-9G</td>
+<td><strong>与生图栈互斥错峰</strong>（生图峰值 13.9G，同开必爆）；生图开着时生曲用 LM-CPU 档</td>
+</tr>
+<tr>
+<td>16GB 生图共存档</td>
+<td>2B turbo</td>
+<td>0.6B</td>
+<td>pt</td>
+<td>~5-6G</td>
+<td>仍不与生图同开（纪律），但可与浏览器等日常负载并存</td>
+</tr>
+<tr>
+<td>≥24G（4090/3090 双 24G）</td>
+<td>2B sft 或 XL turbo</td>
+<td>1.7B</td>
+<td>vllm</td>
+<td>12-20G</td>
+<td>XL 免 offload 需 ≥20G</td>
+</tr>
+<tr>
+<td><strong>DGX Spark（128G 统一内存）</strong></td>
+<td>XL sft</td>
+<td>4B</td>
+<td>vllm</td>
+<td>随便</td>
+<td>全常驻，质量顶配档；arm64 torch 用 NVIDIA 官方轮（imagegen 已沉淀）</td>
+</tr>
+<tr>
+<td>CPU 兜底</td>
+<td>2B turbo</td>
+<td>—</td>
+<td>—</td>
+<td>0 显存</td>
+<td>能跑很慢，仅验收连通性</td>
+</tr>
+</tbody>
+</table>
+<p>关键开关（原生环境变量，start 脚本透传）：</p>
+<table>
+<thead>
+<tr>
+<th>变量</th>
+<th>默认</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>ACESTEP_API_HOST</code> / <code>ACESTEP_API_PORT</code></td>
+<td>127.0.0.1 / 8001</td>
+<td>启动壳固定 <code>0.0.0.0</code> / <strong>8900</strong></td>
+</tr>
+<tr>
+<td><code>ACESTEP_API_KEY</code></td>
+<td>空（免鉴权）</td>
+<td>与旺柴「API key」同值；局域网/公网<strong>必须设</strong></td>
+</tr>
+<tr>
+<td><code>ACESTEP_CONFIG_PATH</code></td>
+<td>acestep-v15-turbo</td>
+<td>DiT 档（turbo/sft/xl-*）</td>
+</tr>
+<tr>
+<td><code>ACESTEP_LM_MODEL_PATH</code></td>
+<td>acestep-5Hz-lm-0.6B</td>
+<td>LM 档（0.6B/1.7B/4B）</td>
+</tr>
+<tr>
+<td><code>ACESTEP_LM_BACKEND</code></td>
+<td>vllm</td>
+<td><strong>Windows 用 pt</strong>（vllm Windows 轮子不健全，见 §9 风险）</td>
+</tr>
+<tr>
+<td><code>ACESTEP_OFFLOAD_TO_CPU</code> / <code>ACESTEP_LM_OFFLOAD_TO_CPU</code></td>
+<td>false</td>
+<td>空闲卸载，显存紧开</td>
+</tr>
+<tr>
+<td><code>ACESTEP_QUEUE_MAXSIZE</code></td>
+<td>200</td>
+<td>队列满 → 429（客户端已归一化处理）</td>
+</tr>
+</tbody>
+</table>
+<h3 id="44-windows-imagegen"><a class="toclink" href="#44-windows-imagegen">4.4 Windows 适配坑（提前钉死，均为 imagegen 已踩坑的同款）</a></h3>
+<ol>
+<li><strong>vllm 装不上 Windows</strong> → <code>ACESTEP_LM_BACKEND=pt</code>（官方支持的回退；扩写/CoT 一次调用，速度损失可接受）。</li>
+<li><strong>50 系 Blackwell</strong> → torch 必须 cu128+ 阿里云镜像（<code>start.ps1</code> 默认值固化）。</li>
+<li><strong>Python 版本闸</strong> → 3.11~3.13（diffusers 生态同款纪律；脚本检测 + <code>QI_PYTHON</code> 同款 <code>MC_PYTHON</code> 覆盖口）。</li>
+<li>首请求含模型加载 → 启动即后台预热（照 imagegen「首个请求不会卡十分钟下载」纪律）。</li>
+</ol>
+<h3 id="45-readme"><a class="toclink" href="#45-readme">4.5 与其他服务的共存矩阵（口径写死进 README）</a></h3>
+<table>
+<thead>
+<tr>
+<th>同机负载</th>
+<th>能否共存</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>imagegen-server :8899（生图）</td>
+<td><strong>❌ 互斥</strong></td>
+<td>13.9G + 8-9G &gt; 16G；README 与双方启动横幅双向提示，错峰使用</td>
+</tr>
+<tr>
+<td>unsloth :8888</td>
+<td>视配置</td>
+<td>unsloth 自身占卡情况同现口径，原则上同样错峰</td>
+</tr>
+<tr>
+<td>本地 24B/27B 聊天模型</td>
+<td>❌</td>
+<td>RAM/显存双挤，既有互斥口径延伸</td>
+</tr>
+<tr>
+<td>DGX Spark</td>
+<td>✅ 全家桶</td>
+<td>128G 统一内存，生图+生曲+聊天全常驻</td>
+</tr>
+</tbody>
+</table>
+<h3 id="46-smoke_testpy"><a class="toclink" href="#46-smoke_testpy">4.6 冒烟脚本（smoke_test.py）</a></h3>
+<p>真机起服后一键过全端点（不起模型的契约层没法假 pipe——ACE-Step 队列耦合模型，
+故契约测试以<strong>真机冒烟</strong>形式做，客户端解析逻辑由 Dart 单测覆盖，见 §8 P0）：</p>
+<div class="codehilite"><pre><span></span><code>[1/8] GET  /health                      → code==200, data.status=="ok"
+[2/8] GET  /v1/models                   → 含 acestep-v15-turbo（鉴权三态：无 key 401 / 对 key 200 / 错 key 401）
+[3/8] GET  /v1/stats                    → jobs/queue 字段齐
+[4/8] POST /format_input                → caption/lyrics 增强回包（LM 档）
+[5/8] POST /release_task (10s 样本)     → task_id 下发
+[6/8] POST /query_result 轮询至终态     → status 1；seed_value/metas/file 齐
+[7/8] GET  /v1/audio?path=...           → 音频字节 &gt;0，mp3 头
+[8/8] POST /release_task ×3 并发        → 队列串行不崩、无 429（maxsize 200 远够）
+</code></pre></div>
+
+<hr />
+<h2 id="5"><a class="toclink" href="#5">5. 客户端详细设计</a></h2>
+<h3 id="51-musicgenservice-applibservicesmusic_gen_servicedart250"><a class="toclink" href="#51-musicgenservice-applibservicesmusic_gen_servicedart250">5.1 MusicGenService（新增 <code>app/lib/services/music_gen_service.dart</code>，~250 行）</a></h3>
+<div class="codehilite"><pre><span></span><code><span class="kd">class</span><span class="w"> </span><span class="nc">MusicGenConfig</span><span class="w"> </span><span class="p">{</span>
+<span class="w">  </span><span class="kd">final</span><span class="w"> </span><span class="kt">bool</span><span class="w"> </span><span class="n">enabled</span><span class="p">;</span>
+<span class="w">  </span><span class="kd">final</span><span class="w"> </span><span class="kt">String</span><span class="w"> </span><span class="n">baseUrl</span><span class="p">;</span><span class="w">      </span><span class="c1">// 默认 Win: http://127.0.0.1:8900 / 其余平台空需手填</span>
+<span class="w">  </span><span class="kd">final</span><span class="w"> </span><span class="kt">String</span><span class="w"> </span><span class="n">model</span><span class="p">;</span><span class="w">        </span><span class="c1">// 空 = 省略 model 字段走服务端缺省（imagegen 同款口径）</span>
+<span class="w">  </span><span class="kd">final</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">defaultDuration</span><span class="p">;</span><span class="w"> </span><span class="c1">// 默认 120s（§10.4 拍板）</span>
+<span class="w">  </span><span class="kd">final</span><span class="w"> </span><span class="kt">String</span><span class="w"> </span><span class="n">apiKey</span><span class="p">;</span><span class="w">       </span><span class="c1">// 内存态，SecureApiKeyStore id = 'acestep-music'</span>
+<span class="p">}</span>
+
+<span class="kd">class</span><span class="w"> </span><span class="nc">MusicGenResult</span><span class="w"> </span><span class="p">{</span>
+<span class="w">  </span><span class="kd">final</span><span class="w"> </span><span class="kt">String</span><span class="w"> </span><span class="n">path</span><span class="p">;</span><span class="w">         </span><span class="c1">// 落盘 mp3 绝对路径</span>
+<span class="w">  </span><span class="kd">final</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">seed</span><span class="p">;</span><span class="w">            </span><span class="c1">// 从 query_result.seed_value 取实际值</span>
+<span class="w">  </span><span class="kd">final</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">duration</span><span class="p">;</span><span class="w">        </span><span class="c1">// 实际时长</span>
+<span class="w">  </span><span class="kd">final</span><span class="w"> </span><span class="n">Map</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">dynamic</span><span class="o">&gt;</span><span class="w"> </span><span class="n">metas</span><span class="p">;</span><span class="w"> </span><span class="c1">// bpm/keyscale/timesignature（气泡文案与 genMeta 用）</span>
+<span class="w">  </span><span class="kd">final</span><span class="w"> </span><span class="kt">int</span><span class="w"> </span><span class="n">ms</span><span class="p">;</span>
+<span class="w">  </span><span class="n">Map</span><span class="o">&lt;</span><span class="kt">String</span><span class="p">,</span><span class="w"> </span><span class="kt">dynamic</span><span class="o">&gt;</span><span class="w"> </span><span class="n">metaJson</span><span class="p">(</span><span class="kt">String</span><span class="w"> </span><span class="n">prompt</span><span class="p">,</span><span class="w"> </span><span class="kt">String</span><span class="w"> </span><span class="n">lyrics</span><span class="p">,</span><span class="w"> </span><span class="kt">String</span><span class="w"> </span><span class="n">model</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="p">{...};</span>
+<span class="p">}</span>
+
+<span class="kd">class</span><span class="w"> </span><span class="nc">MusicGenService</span><span class="w"> </span><span class="p">{</span>
+<span class="w">  </span><span class="n">Future</span><span class="o">&lt;</span><span class="n">MusicGenFormat</span><span class="o">&gt;</span><span class="w"> </span><span class="n">format</span><span class="p">({...});</span><span class="w">    </span><span class="c1">// /format_input 包装（失败抛/返回 failed 标记，双态由调用方定）</span>
+<span class="w">  </span><span class="n">Future</span><span class="o">&lt;</span><span class="n">MusicGenResult</span><span class="o">&gt;</span><span class="w"> </span><span class="n">generate</span><span class="p">({</span><span class="w">      </span><span class="c1">// release_task → 轮询 → 下载 → 落盘</span>
+<span class="w">    </span><span class="kd">required</span><span class="w"> </span><span class="n">MusicGenConfig</span><span class="w"> </span><span class="n">config</span><span class="p">,</span>
+<span class="w">    </span><span class="kd">required</span><span class="w"> </span><span class="kt">String</span><span class="w"> </span><span class="n">prompt</span><span class="p">,</span><span class="w">              </span><span class="c1">// caption（风格描述）</span>
+<span class="w">    </span><span class="kt">String</span><span class="o">?</span><span class="w"> </span><span class="n">lyrics</span><span class="p">,</span><span class="w">                      </span><span class="c1">// 歌词（空 = 纯器乐/LM 生成）</span>
+<span class="w">    </span><span class="kt">int</span><span class="o">?</span><span class="w"> </span><span class="n">durationSec</span><span class="p">,</span><span class="w"> </span><span class="kt">int</span><span class="o">?</span><span class="w"> </span><span class="n">seed</span><span class="p">,</span>
+<span class="w">    </span><span class="kt">String</span><span class="w"> </span><span class="n">format</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s1">'mp3'</span><span class="p">,</span>
+<span class="w">  </span><span class="p">});</span>
+<span class="w">  </span><span class="n">Future</span><span class="o">&lt;</span><span class="n">MusicGenHealth</span><span class="o">&gt;</span><span class="w"> </span><span class="n">checkHealth</span><span class="p">(...);</span><span class="w"> </span><span class="c1">// /health 免鉴权 + /v1/models Bearer（绿灯/下拉）</span>
+<span class="w">  </span><span class="kt">void</span><span class="w"> </span><span class="n">cancelActive</span><span class="p">();</span><span class="w">                   </span><span class="c1">// 取消 = 停轮询（无服务端 cancel 端点，见 §9）</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<p>要点（全部照 <code>image_gen_service.dart</code> 先例）：</p>
+<ul>
+<li><strong>纯 Dart + dio 零原生依赖</strong>，不进平台网关（平台分支纪律不适用于纯 HTTP 客户端）。</li>
+<li><strong>单飞队列</strong>：Future 链排队（不用 package:synchronized，lint 纪律）；取消用 CancelToken。</li>
+<li><strong>异步三步内聚</strong>：<code>release_task</code> 固定 <code>batch_size=1</code>（显存与时长账，要 N 首就排队 N 次）；
+  轮询 <code>/query_result</code> 2s 间隔；整体 <code>Future.timeout</code> 按时长分档。</li>
+<li><strong>超时分档</strong>：≤60s 歌 → 180s；≤180s → 300s；&gt;180s → 600s（轮询预算含排队与首载）。</li>
+<li><strong>错误归一化</strong>：<code>MusicGenErrorKind{ notConfigured, unreachable, timeout, unauthorized,
+  serverBusy(429), server, decode, cancelled }</code>，文案区分「服务未启动/防火墙 8900/key 错/队列满」。</li>
+<li><strong>落盘</strong>：<code>{文档目录}/musicgen/YYYYMMDD/song-&lt;ts&gt;-&lt;seed&gt;.mp3</code>（<code>docsDirOverride</code> 测试注入口同款）。</li>
+<li><strong>seed</strong>：缺省 <code>use_random_seed=true</code> 服务端随机，结果从 <code>seed_value</code> 回读存 genMeta——
+  「同 seed 重生成」与生图同款溯源。</li>
+</ul>
+<h3 id="52-chat_providerdart"><a class="toclink" href="#52-chat_providerdart">5.2 确认卡流（改 <code>chat_provider.dart</code>，三函数镜像）</a></h3>
+<div class="codehilite"><pre><span></span><code>用户「/曲 给旺财写首生日歌」
+  ① generateMusicDirect(convId, text)
+     ├─ 剥 '/曲 ' 前缀；同会话已有在飞 job → 写「🎵 已有生曲任务进行中」
+     ├─ user 消息落库（剥前缀原文）
+     ├─ 扩写：POST /format_input {prompt: 原话, lyrics:"", param_obj:{duration,language:"zh"}}
+     │    ├─ 成功 → 卡面消息落库：
+     │    │    genMeta = { pendingMusicGen:true, original:原话, confirmed:false,
+     │    │               formatted:{prompt, lyrics, duration, bpm?, key_scale?} }
+     │    │    content = formatted.prompt（卡面主文本）
+     │    └─ 失败/LM 未装载/开关关 → 直发 ②（compaction 同源降级纪律，永不阻塞）
+  ② confirmMusicGen(convId, pendingId, {edited: 歌词+风格编辑稿, useOriginal:bool})
+     ├─ 同 id replace：genMeta 置 confirmed:true + finalPrompt
+     ├─ musicGenJobsProvider 占位（不入库，杀 App 不留脏消息）
+     ├─ POST /release_task {prompt, lyrics, thinking:true, audio_format:"mp3",
+     │                      audio_duration, use_random_seed/seed}
+     ├─ 轮询 → 下载 → assistant 消息落库：
+     │    content = '🎵 生成 · 3:02 · seed 12345 · 21.3s · BPM 120'
+     │    audioPath = 落盘 mp3；genMeta = MusicGenResult.metaJson(...)
+     └─ 失败 → 错误文案 + 「重发即可重试」提示（imagegen 同款文案形态）
+  ③ regenerateMusicFormat(convId, pendingId)
+     └─ 对 original 再调 /format_input 刷新卡面（失败保持现卡不动）
+</code></pre></div>
+
+<p><strong>确认卡组件</strong>（新增 <code>widgets/music_gen_confirm_card.dart</code> ← 照 <code>image_gen_confirm_card.dart</code>）：
+可编辑多行歌词 TextField（预填 LM 生成稿）+ 风格行（只读展示 LM 增强 caption）+ 时长调节
+（滑杆 10~300s 或档位下拉）+ 四键：<strong>🎵 生曲 / 用原话 / 重扩 / 取消</strong>；job 在飞禁键。
+/job 在飞禁键与 500ms 轮询上屏语义同 imagegen。</p>
+<p><strong>genMeta 契约（单真源）</strong>：</p>
+<div class="codehilite"><pre><span></span><code><span class="p">{</span>
+<span class="w">  </span><span class="nt">"kind"</span><span class="p">:</span><span class="w"> </span><span class="s2">"music"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"seed"</span><span class="p">:</span><span class="w"> </span><span class="mi">12345</span><span class="p">,</span><span class="w"> </span><span class="nt">"duration"</span><span class="p">:</span><span class="w"> </span><span class="mi">182</span><span class="p">,</span><span class="w"> </span><span class="nt">"format"</span><span class="p">:</span><span class="w"> </span><span class="s2">"mp3"</span><span class="p">,</span><span class="w"> </span><span class="nt">"ms"</span><span class="p">:</span><span class="w"> </span><span class="mi">21300</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"model"</span><span class="p">:</span><span class="w"> </span><span class="s2">"acestep-v15-turbo"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"prompt"</span><span class="p">:</span><span class="w"> </span><span class="s2">"欢快的儿童生日歌，木吉他+口琴"</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"lyrics"</span><span class="p">:</span><span class="w"> </span><span class="s2">"[Verse]\n旺财旺财..."</span><span class="p">,</span>
+<span class="w">  </span><span class="nt">"metas"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span><span class="nt">"bpm"</span><span class="p">:</span><span class="w"> </span><span class="mi">120</span><span class="p">,</span><span class="w"> </span><span class="nt">"keyscale"</span><span class="p">:</span><span class="w"> </span><span class="s2">"C Major"</span><span class="p">,</span><span class="w"> </span><span class="nt">"timesignature"</span><span class="p">:</span><span class="w"> </span><span class="s2">"4"</span><span class="p">}</span>
+<span class="p">}</span>
+</code></pre></div>
+
+<h3 id="53-home_screendart"><a class="toclink" href="#53-home_screendart">5.3 斜杠命令与入口（改 <code>home_screen.dart</code>）</a></h3>
+<ul>
+<li><code>kMusicGenSlashPrefix = '/曲 '</code>（<code>music_gen_service.dart</code> 导出，<code>/图</code> 同款消费点：
+  发送入口前缀判定 → <code>generateMusicDirect</code>）。</li>
+<li>🎵 chip 是否加：<strong>建议 P0 先只上 <code>/曲</code></strong>（输入栏已有 🎨，chip 面积紧张；评审拍板 §10.4）。</li>
+<li>服务不可用降级：health 失败 → 提示文案指向设置（chip 若加则置灰 + tooltip）。</li>
+</ul>
+<h3 id="54-chat_bubbledart-widgetsmusic_bubbledart"><a class="toclink" href="#54-chat_bubbledart-widgetsmusic_bubbledart">5.4 气泡渲染与播放（改 <code>chat_bubble.dart</code> 或新 <code>widgets/music_bubble.dart</code>）</a></h3>
+<ul>
+<li>消息形态：<code>role=assistant, audioPath != null, genMeta.kind=="music"</code> → 渲染 <strong>MusicBubble</strong>：
+  ▶/⏸ 播放按钮 + 进度条 + 时长 + 歌词折叠查看（genMeta.lyrics）+ 「同 seed 重生成」快捷入口（P1）。</li>
+<li>播放用 <code>audioplayers</code>（已在 pubspec；voice_service 有播放先例）。注意与语音回复的互斥：
+  同一时间只允许一路音频（全局 AudioPlayer 单例或按会话互斥，实现时对齐 voice 既有口径）。</li>
+<li><strong>LRC 滚动歌词（P1 候选，开放项）</strong>：ACE-Step README 宣称 LRC 时间轴生成，但<strong>原生 API
+  <code>query_result</code> 回包未见 lrc 字段</strong>——P0 不依赖；P1 实测（LM CoT 歌词自带 <code>[Verse]</code> 结构标记，
+  或退路：客户端按行均分时长做伪滚动歌词）。玩法价值高，工程量小。</li>
+<li><strong>语音消息的 audioPath 与音乐共用一个字段</strong>：渲染分流判据 = <code>genMeta.kind=="music"</code>
+  （无 genMeta 或 kind 缺失 → 走既有语音气泡，向后兼容老消息）。</li>
+</ul>
+<h3 id="55-agentbuiltin_toolsgenerate_music_tooldart"><a class="toclink" href="#55-agentbuiltin_toolsgenerate_music_tooldart">5.5 智能体工具（新增 <code>agent/builtin_tools/generate_music_tool.dart</code>）</a></h3>
+<div class="codehilite"><pre><span></span><code><span class="n">ToolDefinition</span><span class="w"> </span><span class="n">createGenerateMusicTool</span><span class="p">({</span>
+<span class="w">  </span><span class="kd">required</span><span class="w"> </span><span class="n">Future</span><span class="o">&lt;</span><span class="n">MusicGenConfig</span><span class="o">&gt;</span><span class="w"> </span><span class="kt">Function</span><span class="p">()</span><span class="w"> </span><span class="n">configLoader</span><span class="p">,</span>
+<span class="w">  </span><span class="kt">void</span><span class="w"> </span><span class="kt">Function</span><span class="p">(</span><span class="n">MusicGenResult</span><span class="w"> </span><span class="n">result</span><span class="p">,</span><span class="w"> </span><span class="kt">String</span><span class="w"> </span><span class="n">prompt</span><span class="p">,</span><span class="w"> </span><span class="kt">String</span><span class="w"> </span><span class="n">model</span><span class="p">)</span><span class="o">?</span><span class="w"> </span><span class="n">onGenerated</span><span class="p">,</span>
+<span class="w">  </span><span class="n">MusicGenService</span><span class="o">?</span><span class="w"> </span><span class="n">service</span><span class="p">,</span><span class="w">   </span><span class="c1">// 测试注入口</span>
+<span class="p">})</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="n">ToolDefinition</span><span class="p">(</span>
+<span class="w">  </span><span class="nl">name:</span><span class="w"> </span><span class="s1">'generate_music'</span><span class="p">,</span>
+<span class="w">  </span><span class="nl">isConcurrencySafe:</span><span class="w"> </span><span class="p">(</span><span class="n">_</span><span class="p">)</span><span class="w"> </span><span class="o">=&gt;</span><span class="w"> </span><span class="kc">false</span><span class="p">,</span><span class="w">   </span><span class="c1">// 服务端队列串行，独占执行（同 export_file/generate_image）</span>
+<span class="w">  </span><span class="nl">timeout:</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="n">Duration</span><span class="p">(</span><span class="nl">minutes:</span><span class="w"> </span><span class="m">10</span><span class="p">),</span><span class="w">  </span><span class="c1">// 覆盖 300s 档预算 + 排队余量</span>
+<span class="w">  </span><span class="nl">description:</span><span class="w"> </span><span class="s1">'调用本地 ACE-Step 音乐生成服务写歌。当用户要求「写首歌/唱歌/配乐/'</span>
+<span class="w">      </span><span class="s1">'生日歌/BGM」，或你的回答需要一段音乐时调用。返回本地音频路径并自动出现在聊天区。'</span>
+<span class="w">      </span><span class="s1">'支持歌词（会唱）或纯器乐；默认约 2 分钟。'</span><span class="p">,</span>
+<span class="w">  </span><span class="nl">parameters:</span><span class="w"> </span><span class="p">{</span><span class="w"> </span><span class="cm">/* prompt(必填 风格描述), lyrics(可选 歌词, 支持 [Verse]/[Chorus] 结构标记),</span>
+<span class="cm">                 duration(可选 秒, 10-300), seed(可选) */</span><span class="w"> </span><span class="p">},</span>
+<span class="w">  </span><span class="nl">execute:</span><span class="w"> </span><span class="p">...,</span>
+<span class="p">);</span>
+</code></pre></div>
+
+<ul>
+<li>注册：<code>builtin_tools.dart</code> 聚合导出；接入层按 <code>musicGenEnabled &amp;&amp; lastHealthOk</code> 过滤
+  （关了设置模型根本看不见，不幻觉调用——weather/web_search 先例）。</li>
+<li><strong>不过确认流</strong>（纪律照抄 <code>generate_image_tool.dart</code> 头注释）：智能体回合里 prompt 本就是
+  LLM 按工具描述写的完整稿，再套确认会把自主回合卡死在人机上。</li>
+<li><code>onGenerated</code> 回调（chat_provider 传）：以 <code>audioPath + genMeta</code> assistant 消息落库，重进可回看。</li>
+</ul>
+<h3 id="56-screensmusic_gen_sectiondart-settings_servicedart"><a class="toclink" href="#56-screensmusic_gen_sectiondart-settings_servicedart">5.6 设置节（新增 <code>screens/music_gen_section.dart</code> + <code>settings_service.dart</code> 六字段）</a></h3>
+<table>
+<thead>
+<tr>
+<th>字段</th>
+<th>默认</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>musicGenEnabled</code></td>
+<td>false</td>
+<td>总开关（门控斜杠命令 + 工具注册，webSearchEnabled 同语义）</td>
+</tr>
+<tr>
+<td><code>musicGenBaseUrl</code></td>
+<td>''</td>
+<td>空 = Windows 回落 <code>http://127.0.0.1:8900</code>，其余平台视为未配置</td>
+</tr>
+<tr>
+<td><code>musicGenModel</code></td>
+<td>''</td>
+<td>空 = 服务端缺省；测试连接后从 <code>/v1/models</code> 下拉选</td>
+</tr>
+<tr>
+<td><code>musicGenDefaultDuration</code></td>
+<td>120</td>
+<td>默认时长档（60/120/180/300 下拉）</td>
+</tr>
+<tr>
+<td><code>musicGenFormatEnabled</code></td>
+<td>true</td>
+<td>确认卡扩写开关（关 = 直发；降级纪律兜底）</td>
+</tr>
+<tr>
+<td>密钥</td>
+<td>—</td>
+<td><code>SecureApiKeyStore</code> id=<code>acestep-music</code>，不进 settings JSON</td>
+</tr>
+</tbody>
+</table>
+<p>「测试连接」：<code>GET /health</code>（免鉴权）测可达 + <code>GET /v1/models</code>（Bearer）测密钥与下拉数据源，
+绿灯「已连接（acestep-v15-turbo）」/红灯带归一化文案——<code>ImageGenHealth</code> 同款双步检查。</p>
+<h3 id="57"><a class="toclink" href="#57">5.7 与生图链的互斥与联动</a></h3>
+<ul>
+<li>设置页文案双向提示：「与图像生成服务（8899）共用 16GB 显存，同开必爆——错峰使用」；
+  生图设置节加对称提示。</li>
+<li>P1 联动玩法：生图确认卡旁边加「🎵 给这张图配首歌」——把已确认的生图 prompt 塞进
+  <code>generateMusicDirect</code>（纯文本传递，零耦合；评审觉得好玩就排）。</li>
+</ul>
+<hr />
+<h2 id="6"><a class="toclink" href="#6">6. 数据与消息流约定</a></h2>
+<ul>
+<li>一条生曲 assistant 消息 = <code>ChatMessage(role: assistant, content: 摘要文案,
+  audioPath: &lt;mp3 路径&gt;, genMeta: &lt;§5.2 契约 JSON&gt;)</code>；<strong>不入 <code>imagePaths</code>/<code>attachments</code></strong>。</li>
+<li>文件落盘：<code>{文档目录}/musicgen/YYYYMMDD/song-&lt;ts&gt;-&lt;seed&gt;.mp3</code>；先只增不删（P2 定清理策略，
+  与 imagegen 同口径；3 分钟 mp3 ≈ 3MB，量级无忧）。</li>
+<li>占位（生成中）不入库：<code>MusicGenJobsProvider</code>（convId→job{prompt, duration, startedAt}），
+  杀 App 不留「正在生成」脏消息——imageGenJobsProvider 评审定案的同款纪律。</li>
+<li>确认卡消息（pendingMusicGen）<strong>入库</strong>（与 imagegen 一致——重进会话确认卡还在，可继续确认）。</li>
+<li>失败消息文案带原 prompt/lyrics，重发即可重试（imagegen 文案形态）。</li>
+</ul>
+<hr />
+<h2 id="7"><a class="toclink" href="#7">7. 平台差异矩阵</a></h2>
+<table>
+<thead>
+<tr>
+<th>能力</th>
+<th>Windows（本机宿主）</th>
+<th>Linux（局域网客户端）</th>
+<th>DGX Spark</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>/曲</code> 确认卡生曲</td>
+<td>✅ 127.0.0.1:8900</td>
+<td>✅ 手填 LAN 地址</td>
+<td>✅ tailnet 远程</td>
+</tr>
+<tr>
+<td>智能体工具</td>
+<td>✅</td>
+<td>✅（同一实现）</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>密钥存储</td>
+<td>DPAPI</td>
+<td>libsecret（fail-open 兜底）</td>
+<td>同 Linux</td>
+</tr>
+<tr>
+<td>气泡播放</td>
+<td>audioplayers ✅</td>
+<td>✅</td>
+<td>✅</td>
+</tr>
+<tr>
+<td>服务端宿主</td>
+<td>✅（LM 用 pt 后端）</td>
+<td>WSL 自测 / 正式宿主均可</td>
+<td>✅ XL 顶配档</td>
+</tr>
+<tr>
+<td>依赖前提</td>
+<td>musicgen-server 启动壳跑起</td>
+<td>防火墙放行 8900</td>
+<td>NGC/arm64 torch 预装</td>
+</tr>
+</tbody>
+</table>
+<p>无任何编译期平台分支——纯 Dart 客户端；服务端平台差异全部收敛在启动壳脚本里。</p>
+<hr />
+<h2 id="8"><a class="toclink" href="#8">8. 分期与验收标准</a></h2>
+<h3 id="p0-2"><a class="toclink" href="#p0-2">P0（主链路，约 2 天）</a></h3>
+<p><code>music_gen_service.dart</code> + 启动壳 + 斜杠命令 + 确认卡流 + 气泡播放
+- [ ] Win 端：<code>/曲 给旺财写首生日歌</code> → 确认卡（LM 扩写稿可编辑）→ 生曲 → 气泡内播放，3 分钟歌全程 ≤5 分钟
+- [ ] 速度锚定：5060Ti 120s 歌实测耗时落档（超时分档据此校准）
+- [ ] 扩写降级：LM 未装载（0.6B 档关）/ format_input 失败 → 直发生曲，流程不卡死
+- [ ] 断连场景：服务停 → 提示文案 + 重试；队列满 429 → 「服务端正忙」归一化文案
+- [ ] 取消：确认卡取消/占位卡取消 → 停轮询不落结果，后续请求不受影响
+- [ ] 单测（Dart）：release_task/轮询状态机/终态解析/seed_value 回读/401/429/超时/decode/落盘/取消 ≥12 条；
+     chat_provider 确认卡状态机（编辑/用原话/重扩/开关 off 直发/失败直发/在飞互斥）≥10 条——照 imagegen 21 条清单摸底
+- [ ] 冒烟 smoke_test.py 8 项全绿</p>
+<h3 id="p1-15"><a class="toclink" href="#p1-15">P1（智能体工具 + 打磨，约 1.5 天）</a></h3>
+<ul>
+<li>[ ] <code>generate_music_tool</code> 条件注册 + 工具卡渲染；设置关闭断言工具列表不含</li>
+<li>[ ] 智能体模式：「写首关于秋天的歌并朗诵一段」→ 自主调用，歌进聊天区</li>
+<li>[ ] MusicBubble 播放器打磨（进度/时长/歌词折叠）；同 seed 重生成按钮</li>
+<li>[ ] LRC/伪滚动歌词实测与落地（开放项收敛）</li>
+<li>[ ] 设置节完整版（模型下拉/时长档/测试连接）</li>
+</ul>
+<h3 id="p2"><a class="toclink" href="#p2">P2（玩法扩展，择期）</a></h3>
+<ul>
+<li>「🎵 随机来一首」（<code>/create_random_sample</code> 端点现成）</li>
+<li>翻唱/Vocal2BGM：录音（record 已在库）或选音频上传 → 伴奏/翻唱（<code>task_type=cover</code>，multipart 上传）</li>
+<li>历史 mp3 清理策略；音频导出/分享（share_service）；格式设置（wav/flac）</li>
+<li>生图确认卡「给这张图配首歌」联动</li>
+</ul>
+<h3 id="p3"><a class="toclink" href="#p3">P3（进阶，择期）</a></h3>
+<ul>
+<li>LoRA 炼声：8 首歌炼自己风格（服务端 Gradio 一键训练 / 或 Side-Step CLI），壳加 lora 管理与 <code>model</code> 参数透传</li>
+<li>多 Track 叠加（Suno Studio 式 Add Layer，<code>task_type=lego/complete</code>）</li>
+</ul>
+<h3 id="_1"><a class="toclink" href="#_1">工作量汇总</a></h3>
+<table>
+<thead>
+<tr>
+<th>块</th>
+<th>量</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>启动壳（脚本+README+冒烟）</td>
+<td>0.5 天</td>
+</tr>
+<tr>
+<td>MusicGenService + 单测</td>
+<td>1 天</td>
+</tr>
+<tr>
+<td>确认卡流 + 斜杠命令 + 气泡</td>
+<td>1 天</td>
+</tr>
+<tr>
+<td>设置节 + 工具</td>
+<td>0.5 天</td>
+</tr>
+<tr>
+<td>联调 + 速度锚定 + 文档同步</td>
+<td>0.5 天</td>
+</tr>
+<tr>
+<td><strong>P0+P1 合计</strong></td>
+<td><strong>≈3.5 天</strong></td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="9"><a class="toclink" href="#9">9. 风险与对策</a></h2>
+<table>
+<thead>
+<tr>
+<th>风险</th>
+<th>影响</th>
+<th>对策</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>生曲与生图同卡互斥</strong>被用户无视双开</td>
+<td>OOM 双崩</td>
+<td>双向设置页提示 + 双方启动横幅 + README 互斥矩阵；后续可做 health 探测互斥（发现 8899 在跑就黄灯警告）</td>
+</tr>
+<tr>
+<td>vllm Windows 轮子不健全</td>
+<td>LM 起不来</td>
+<td><code>ACESTEP_LM_BACKEND=pt</code> 回退（官方支持档）；启动脚本显式传参</td>
+</tr>
+<tr>
+<td>50 系 Blackwell torch 兼容</td>
+<td>装依赖卡死</td>
+<td>cu128 + 阿里云镜像固化进 start.ps1（imagegen 已实证）</td>
+</tr>
+<tr>
+<td>无服务端 cancel 端点（API 文档未提供）</td>
+<td>取消后服务端仍跑完该任务</td>
+<td>客户端取消=停轮询不落结果；任务自然完成仅占一次队列；列开放项（上游 acestep 反馈或壳层加 cancel）</td>
+</tr>
+<tr>
+<td>LRC 时间轴 API 回包未见字段</td>
+<td>P1 滚动歌词落空</td>
+<td>退路：<code>[Verse]/[Chorus]</code> 结构标记 + 时长均分做伪滚动；P0 不依赖</td>
+</tr>
+<tr>
+<td>LM 质量不稳（扩写稿跑偏/歌词结构错）</td>
+<td>确认卡体验差</td>
+<td>确认卡可改可「用原话」；<code>constrained_decoding</code>（默认开）保结构化输出；温度可调</td>
+</tr>
+<tr>
+<td>5060Ti 实际速度远慢于预估</td>
+<td>超时分档误杀</td>
+<td>P0 首日速度锚定实测校准；「首次约 X 分钟」占位文案</td>
+</tr>
+<tr>
+<td>mp3 大文件 b64/流式内存尖峰</td>
+<td>低端机压力</td>
+<td>走 <code>GET /v1/audio</code> 直接下载字节流落盘（不走 b64 JSON），dio ResponseType.bytes</td>
+</tr>
+<tr>
+<td>队列排队 + 客户端单飞双排队叠n</td>
+<td>等待感不透明</td>
+<td>占位卡显示已等待秒数（elapsedSecs 同款）；query_result 含 queue_position 可展示</td>
+</tr>
+<tr>
+<td>HeartMuLa 备选切换成本</td>
+<td>选型翻案</td>
+<td>客户端 service 层隔离协议（MusicGenService 单点），翻案只换 service 实现与壳；app 其余零动</td>
+</tr>
+</tbody>
+</table>
+<hr />
+<h2 id="10"><a class="toclink" href="#10">10. 附录</a></h2>
+<h3 id="101-ace-step-api-docszhapimd"><a class="toclink" href="#101-ace-step-api-docszhapimd">10.1 ACE-Step 原生 API 契约速查（官方 docs/zh/API.md 整理）</a></h3>
+<div class="codehilite"><pre><span></span><code><span class="err"># ① 提交任务</span>
+<span class="err">POST /release_task</span>
+<span class="err">Authorization: Bearer ***</span>
+<span class="err">{ "prompt": "欢快的流行歌曲",          # caption 别名</span>
+<span class="err">  "lyrics": "[Verse]\n...",            # 空 = 纯器乐/LM 代写</span>
+<span class="err">  "thinking": true,                   # LM 生成音频码（质量增强，推荐 true）</span>
+<span class="err">  "audio_format": "mp3",              # mp3/wav/flac</span>
+<span class="err">  "audio_duration": 180,              # 10-600s；缺省 LM CoT 补</span>
+<span class="err">  "bpm": 120, "key_scale": "C Major", "time_signature": "4",   # 可选</span>
+<span class="err">  "use_format": false,                # 已 format_input 过则 false（别二次增强）</span>
+<span class="err">  "use_random_seed": true, "seed": -1,</span>
+<span class="err">  "batch_size": 1,                    # 客户端固定 1</span>
+<span class="err">  "inference_steps": 8,               # turbo 推荐 8</span>
+<span class="err">  "task_type": "text2music" }         # cover/repaint/lego/extract/complete（P2）</span>
+
+<span class="err">200 → { "data": { "task_id": "...", "status": "queued", "queue_position": 1 } }</span>
+
+<span class="err"># ② 轮询（2s 间隔）</span>
+<span class="err">POST /query_result</span>
+<span class="err">{ "task_id_list": ["..."] }</span>
+<span class="err"># status: 0=进行中 1=成功 2=失败</span>
+<span class="err"># 成功 result(字符串数组) 解析: file="/v1/audio?path=..." / seed_value="12345"</span>
+<span class="err">#        metas={bpm,duration,genres,keyscale,timesignature} / lm_model / dit_model</span>
+
+<span class="err"># ③ 下载</span>
+<span class="err">GET /v1/audio?path=%2Ftmp%2Fapi_audio%2Fabc.mp3   → 音频字节流</span>
+
+<span class="err"># 扩写（确认卡用）</span>
+<span class="err">POST /format_input  { "prompt": "...", "lyrics": "...", "param_obj": "{\"duration\":120,\"language\":\"zh\"}" }</span>
+<span class="err"># → { caption, lyrics, bpm, key_scale, time_signature, duration, vocal_language }</span>
+
+<span class="err"># 其他</span>
+<span class="err">GET /health（免鉴权，返回包装格式 data.status="ok"）</span>
+<span class="err">GET /v1/models（DiT 档列表 + default_model）</span>
+<span class="err">GET /v1/stats（队列深度/平均耗时——占位卡排队展示用）</span>
+<span class="err">POST /create_random_sample（随机样例 → P2「随机来一首」）</span>
+</code></pre></div>
+
+<ul>
+<li>错误格式：HTTP 层 <code>{"detail": "..."}</code>（400/401/404/415/429/500）；业务层包装
+  <code>{"code":200,"error":null,"data":...}</code>——客户端归一化两种都要接。</li>
+<li>参数 snake/camel 双命名均收（客户端统一 snake_case）。</li>
+</ul>
+<h3 id="102"><a class="toclink" href="#102">10.2 联调脚本（起服后一键验证）</a></h3>
+<div class="codehilite"><pre><span></span><code>curl<span class="w"> </span>-s<span class="w"> </span>http://127.0.0.1:8900/health<span class="w"> </span><span class="p">|</span><span class="w"> </span>head<span class="w"> </span>-c<span class="w"> </span><span class="m">200</span>
+curl<span class="w"> </span>-s<span class="w"> </span>-X<span class="w"> </span>POST<span class="w"> </span>http://127.0.0.1:8900/release_task<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-H<span class="w"> </span><span class="s2">"Authorization: Bearer </span><span class="nv">$MUS_KEY</span><span class="s2">"</span><span class="w"> </span>-H<span class="w"> </span><span class="s2">"Content-Type: application/json"</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>-d<span class="w"> </span><span class="s1">'{"sample_query":"一首给柴犬的生日歌，欢快木吉他","audio_duration":30,"thinking":true}'</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span><span class="p">|</span><span class="w"> </span>jq<span class="w"> </span>-r<span class="w"> </span><span class="s1">'.data.task_id'</span>
+<span class="c1"># 拿 task_id 轮询 query_result 至 status==1，再 curl "/v1/audio?path=..." 落盘播放</span>
+</code></pre></div>
+
+<h3 id="103-2026-11-16"><a class="toclink" href="#103-2026-11-16">10.3 一次性配置备忘（已完成项打勾，2026-11-16）</a></h3>
+<ul>
+<li>[x] <code>tools/musicgen-server</code> 启动壳入库（start.ps1/start.sh/install_deps.ps1/README/smoke_test.py）</li>
+<li>[x] 模型落盘：acestep-v15-turbo（2B）+ acestep-5Hz-lm-1.7B（9.6GB，ModelScope 直连 12.5min）</li>
+<li>[x] Windows：LM backend=pt 固化；torch 2.7.1+cu128 三级取轮（本地 wheels/ → 阿里云 -f → 官方兜底）</li>
+<li>[x] API key（<code>ACESTEP_API_KEY</code>）与旺柴安全存储对齐（默认免鉴权，局域网部署设 key）</li>
+<li>[ ] 防火墙 8900 入站规则（<strong>需管理员</strong>，局域网部署一次性：<code>netsh advfirewall firewall add rule name="ACE-Step API" dir=in action=allow protocol=TCP localport=8900</code>）</li>
+<li>[x] README（主仓）接入节 + CHANGELOG 条目</li>
+</ul>
+<h3 id="104-5"><a class="toclink" href="#104-5">10.4 评审需拍板的 5 个问题</a></h3>
+<ol>
+<li><strong>入口①形态</strong>：仅 <code>/曲</code> 命令，还是加 🎵 chip？（建议：P0 仅命令，P1 视输入栏空间再定）</li>
+<li><strong>默认时长档</strong>：120s（一首标准歌体量，生成 ~30s 级）还是 60s（更快出声）？（建议 120）</li>
+<li><strong>扩写归属</strong>：服务端 <code>/format_input</code>（本方案主推）vs 复用生图的 app 侧扩写模型档？（主推前者：少一整块配置，且 LM 懂音乐结构）</li>
+<li><strong>音频生命周期</strong>：只增不删到什么时候定清理策略？（与 imagegen 同 P2 一并定）</li>
+<li><strong>与生图的显存互斥</strong>要不要做成硬互斥（health 探测 8899 在跑则拒绝起服）还是软提示（现状建议软提示 + 设置页黄灯）？</li>
+</ol>
+<hr />
+<h2 id="11-2026-11-16"><a class="toclink" href="#11-2026-11-16">11. 实施收口记录（2026-11-16 全量实施 + 真机验证全绿）</a></h2>
+<p>方案 §8 P0/P1 全部交付，真机（5060Ti 16GB）端到端验证通过。以下为实测数据
+与实施偏差（评审口径以本节为准）。</p>
+<h3 id="111"><a class="toclink" href="#111">11.1 真机实测锚定（超时分档据此校准）</a></h3>
+<table>
+<thead>
+<tr>
+<th>项</th>
+<th>实测值</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>模型下载</td>
+<td>ModelScope <code>ACE-Step/Ace-Step1.5</code> 9.6GB（29 文件）直连 <strong>12.5 分钟</strong>（~13MB/s）</td>
+</tr>
+<tr>
+<td>torch 2.7.1+cu128 轮子（3.1GB）</td>
+<td>阿里云 pytorch-wheels 镜像 <strong>4-5.7MB/s</strong>（官方源 170KB/s 实锤，24 倍差）</td>
+</tr>
+<tr>
+<td>起服常驻显存</td>
+<td><strong>5.9G</strong>（2B turbo DiT + VAE + LM 1.7B pt 后端，15.93GB 卡）</td>
+</tr>
+<tr>
+<td>10s 样本歌（含首次装载）</td>
+<td><strong>39.0~39.5s</strong></td>
+</tr>
+<tr>
+<td>10s 样本歌（热机）</td>
+<td><strong>14.1s</strong>（live Dart 全链实测）</td>
+</tr>
+<tr>
+<td>120s 中文歌词完整歌</td>
+<td><strong>~100s</strong>（热机；120.02s/48kHz stereo/128kbps ffprobe 实证）</td>
+</tr>
+<tr>
+<td>服务端任务统计</td>
+<td>6 任务 6 成功 0 失败，avg_job_seconds 16.8s</td>
+</tr>
+<tr>
+<td>确认曲</td>
+<td>「旺财旺财 小小柴犬…」民谣 120s（BPM 120 / D major / 4/4 CoT 元数据回读）</td>
+</tr>
+<tr>
+<td>客户端单测</td>
+<td>service 20/20 + 确认卡状态机 12/12；全量回归 <strong>1533 passed</strong></td>
+</tr>
+<tr>
+<td>analyze</td>
+<td>音乐全链零新增告警</td>
+</tr>
+</tbody>
+</table>
+<h3 id="112"><a class="toclink" href="#112">11.2 实施中钉死的三坑（上游/环境实锤）</a></h3>
+<ol>
+<li><strong>api 层无视 <code>ACESTEP_CHECKPOINTS_DIR</code></strong>：model_downloader 尊重该 env，
+   但 api 层（<code>runtime_helpers.py</code>/<code>llm_readiness.py</code>/<code>startup_model_init.py</code>）
+   <strong>硬编码 <code>project_root/checkpoints</code></strong>——起服后首请求把整个仓重新下载到
+   <code>vendor/ACE-Step-1.5/checkpoints/</code>（双份 10G 险些发生）。解法：<strong>junction</strong>
+   <code>vendor/ACE-Step-1.5/checkpoints → models/checkpoints</code>（start.ps1 幂等创建，
+   零上游改动）。</li>
+<li><strong>mp3 导出硬依赖 ffmpeg</strong>：缺 ffmpeg 时任务 <strong>status=1 但 <code>file</code> 为空串</strong>
+   （<code>[AudioSaver] MP3 export failed without fallback</code>）——静默半失败，客户端
+   会拿到 decode 错误。解法：<code>bin/ffmpeg.exe</code>（npmmirror 静态构建 b6.1.1，
+   82MB）前置 PATH（start.ps1 缺失时黄字提示）。</li>
+<li><strong>PowerShell 相对路径调用</strong>：<code>&amp; $py</code>（<code>$py=.venv\Scripts\python.exe</code> 裸相对）
+   报 CommandNotFoundException——必须 <strong>绝对路径</strong> Join-Path。</li>
+</ol>
+<p>另有：GBK 控制台打印 ✅ 崩（smoke 用 <code>-X utf8</code> 跑）；<code>/query_result</code> 的
+<code>result</code> JSON 实际无 <code>seed_value</code> 字段（API 文档有、本 build 无）——客户端
+seed 回读失败自动落随机 seed（同 seed 复现能力等上游补齐，开放项）；
+<code>/v1/models</code> 懒加载期返回空表（客户端已兼容）。</p>
+<h3 id="113"><a class="toclink" href="#113">11.3 交付物清单（全部入库）</a></h3>
+<ul>
+<li>服务端：<code>tools/musicgen-server/{start.ps1,start.sh,install_deps.ps1,README.md,smoke_test.py,.gitignore}</code></li>
+<li>客户端：<code>music_gen_service.dart</code> / <code>music_gen_provider.dart</code> /
+  <code>music_gen_confirm_card.dart</code> / <code>music_bubble.dart</code> / <code>music_gen_section.dart</code> /
+  <code>generate_music_tool.dart</code> + 八个存量文件的镜像式接入（chat_provider /
+  home_screen / agent_workflow / chat_bubble / settings_service /
+  settings_provider / builtin_tools / settings_screen）</li>
+<li>测试：<code>test/services/music_gen_service_test.dart</code>（20）+
+  <code>test/providers/chat_music_gen_pending_test.dart</code>（12）+
+  <code>test/services/music_gen_live_test.dart</code>（真机三重门，服务不在跳过不假败）</li>
+</ul>
+<h3 id="114-p2-8"><a class="toclink" href="#114-p2-8">11.4 遗留开放项（P2 按 §8 顺延）</a></h3>
+<ul>
+<li><code>/曲</code> chip 是否加（§10.4-1 未拍板，P0 仅命令）；LRC 滚动歌词（§5.4 退路
+  伪滚动，P1 遗留未做）；<code>seed_value</code> 字段上游缺失；服务端 cancel 端点；
+  翻唱/Vocal2BGM/LoRA（P2/P3）；历史 mp3 清理策略（与 imagegen 同 P2）。</li>
+</ul>
+<h3 id="115-2026-11-16"><a class="toclink" href="#115-2026-11-16">11.5 质量升级收口（2026-11-16 用户实听裁决）</a></h3>
+<p>首验后用户反馈「口齿不清 / 音乐重复」，两轮 A/B 实听定配方
+（<code>ab_results/</code> + <code>docs/ab-player.html</code> 试听页，同一首 60s 中文歌词歌）：</p>
+<ul>
+<li><strong>第一轮 turbo 2B 五组对照（E1-E5）</strong>：steps 8→20、thinking 开→关、
+  咬字 prompting、repetition_penalty 各旋钮单变量对照——<strong>用户全部否决</strong>，
+  2B 档天花板到此。</li>
+<li><strong>第二轮 XL turbo（4B DiT）</strong>：模型 19.9G（ModelScope 12min），int8
+  量化 + LM 卸载 CPU。踩坑：<code>api_server.py</code> CLI <strong>不认 <code>--quantization</code></strong>
+  （上游只做在 Gradio/CLI 管线参数），量化只走 <code>ACESTEP_QUANTIZATION</code>
+  env 通道（vendor 补丁）。实测显存 <strong>6.2G/16G</strong>、60s 歌冷启 61s /
+  <strong>热机 30s/首</strong>；官方口径 8 步蒸馏（no CFG）不必上拉步数。</li>
+<li><strong>裁决</strong>：<strong>X2（XL + thinking 开）胜出</strong>，已收口默认——start.ps1
+  缺省档翻 XL turbo（量化自动注入 + LM 卸载自动开，裸 start 即胜出
+  配方）；客户端 <code>thinking=true</code> / <code>inference_steps=8</code> / 不传 model
+  字段（跟服务端缺省），<strong>零改动即对齐</strong>。XL 上 thinking 反超关档，
+  turbo 上的「重复感嫌疑」结论不外推。</li>
+<li><strong>实战首曲</strong>：《慢红尘（微醺版）》180s 全稿直出（X2 配方，用户点词）。</li>
+</ul>
+<hr />
+<p><em>参考：<a href="https://github.com/ace-step/ACE-Step-1.5">ACE-Step 1.5 GitHub</a> ·
+<a href="https://github.com/ace-step/ACE-Step-1.5/blob/main/docs/zh/API.md">官方 API 文档</a> ·
+<a href="https://www.it-jim.com/blog/best-open-source-ai-music-generator">IT-Jim 2026 开源音乐模型横评</a> ·
+母版方案 <a href="image-gen-integration-plan.md">image-gen-integration-plan.md</a></em></p>
+</div>
+<footer class="doc-footer">汪柴 · docs/music-gen-integration-plan · 由同仓 markdown 源生成（内容以 .md 为单真源）</footer>
+</div>
+</body>
+</html>

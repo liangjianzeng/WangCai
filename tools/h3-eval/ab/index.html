@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MiniMax 三模态 AB 盲评 · 产物检阅入口（2026-11-18）</title>
+<style>
+  :root{
+    --bg:#0f1115; --card:#171b22; --card2:#1d232d; --line:#2a313d;
+    --tx:#e8eaee; --dim:#9aa4b2; --acc:#4cc2a8; --acc2:#e8b04b; --bad:#e06c5f;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--tx);
+    font:15px/1.65 "Microsoft YaHei","PingFang SC","Noto Sans SC",system-ui,sans-serif}
+  .wrap{max-width:1180px;margin:0 auto;padding:28px 20px 80px}
+  h1{font-size:24px;margin:0 0 6px}
+  h1 small{font-size:13px;color:var(--dim);font-weight:normal}
+  h2{font-size:19px;margin:44px 0 4px;padding-top:18px;border-top:1px solid var(--line)}
+  h2 .sub{font-size:13px;color:var(--dim);font-weight:normal;display:block;margin-top:2px}
+  .badges{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 4px}
+  .badge{background:var(--card2);border:1px solid var(--line);border-radius:20px;
+    padding:3px 12px;font-size:12.5px;color:var(--dim)}
+  .badge.ok{color:var(--acc);border-color:var(--acc)}
+  .lead{color:var(--dim);font-size:13.5px;margin:8px 0 0}
+  table.budget{width:100%;border-collapse:collapse;margin:14px 0 4px;font-size:13.5px}
+  table.budget th,table.budget td{border:1px solid var(--line);padding:7px 10px;text-align:left}
+  table.budget th{background:var(--card2);color:var(--dim);font-weight:normal}
+  td.ok{color:var(--acc)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:16px;margin-top:16px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;
+    padding:14px;display:flex;flex-direction:column;gap:10px}
+  .card img{width:100%;border-radius:8px;display:block;background:#000}
+  .card video{width:100%;border-radius:8px;background:#000;display:block}
+  .tag{display:inline-block;font-size:11.5px;padding:1px 9px;border-radius:10px;
+    background:var(--card2);border:1px solid var(--line);color:var(--dim);margin-right:6px}
+  .tag.t-img{color:#7fb3ff;border-color:#33507a}
+  .tag.t-vid{color:#c79bff;border-color:#5a3a7a}
+  .tag.t-mus{color:var(--acc2);border-color:#7a5a2a}
+  .prompt{font-size:14px;color:var(--tx)}
+  .meta{font-size:12.5px;color:var(--dim)}
+  .meta b{color:var(--acc);font-weight:normal}
+  .vrow{display:flex;gap:6px;flex-wrap:wrap;margin-top:auto}
+  .vrow label{font-size:13px;cursor:pointer;background:var(--card2);border:1px solid var(--line);
+    border-radius:8px;padding:4px 10px;color:var(--dim);user-select:none}
+  .vrow input{display:none}
+  .vrow input:checked+span{color:#0f1115;font-weight:bold}
+  .vrow label:has(input[value="up"]:checked){background:var(--acc);border-color:var(--acc)}
+  .vrow label:has(input[value="keep"]:checked){background:var(--acc2);border-color:var(--acc2)}
+  .vrow label:has(input[value="out"]:checked){background:var(--bad);border-color:var(--bad)}
+  .vrow label:has(input[value="tie"]:checked){background:#8fa0b8;border-color:#8fa0b8}
+  .vrow label:has(input[value="a"]:checked){background:#7fb3ff;border-color:#7fb3ff}
+  .vrow label:has(input[value="b"]:checked){background:#c79bff;border-color:#c79bff}
+  .vrow label:has(input[value="tie2"]:checked){background:#8fa0b8;border-color:#8fa0b8}
+  .pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .slot{background:var(--card2);border:1px solid var(--line);border-radius:10px;padding:12px}
+  .slot .who{font-size:20px;font-weight:bold;margin-bottom:8px}
+  .slot .eng{font-size:12.5px;color:var(--dim);margin-top:6px;min-height:18px}
+  .slot.audio-a .who{color:#7fb3ff}
+  .slot.audio-b .who{color:#c79bff}
+  .revealed .slot.music3{border-color:var(--acc2)}
+  .revealed .slot.ace{border-color:#8fa0b8}
+  .revealed .slot .eng{color:var(--tx)}
+  button{background:var(--acc);border:none;color:#0f1115;font-weight:bold;font-size:13.5px;
+    border-radius:8px;padding:7px 16px;cursor:pointer}
+  button.ghost{background:var(--card2);color:var(--tx);border:1px solid var(--line)}
+  .wide{grid-column:1/-1}
+  .summary{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-top:16px}
+  .summary textarea{width:100%;min-height:260px;background:#0b0d10;color:#cfe3d8;border:1px solid var(--line);
+    border-radius:8px;padding:12px;font:12.5px/1.6 Consolas,"JetBrains Mono",monospace;white-space:pre}
+  .srow{display:flex;gap:10px;align-items:center;margin-top:10px;flex-wrap:wrap}
+  .progress{font-size:13px;color:var(--dim)}
+  details{background:var(--card);border:1px solid var(--line);border-radius:12px;
+    padding:14px 16px;margin-top:14px}
+  details summary{cursor:pointer;font-size:14.5px;color:var(--acc2)}
+  details ul{margin:10px 0 0;padding-left:20px;color:var(--dim);font-size:13.5px}
+  details li{margin:6px 0}
+  details li b{color:var(--tx);font-weight:normal}
+  .warn{color:var(--bad)}
+  footer{margin-top:52px;border-top:1px solid var(--line);padding-top:16px;
+    color:var(--dim);font-size:12.5px}
+  footer code{background:var(--card2);padding:1px 6px;border-radius:5px;font-size:12px}
+  a{color:var(--acc)}
+  .jump{font-size:12.5px}
+  @media (max-width:760px){.pair{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>MiniMax 三模态 AB 盲评 · 产物检阅入口 <small>2026-11-18 · DGX Spark GB10 · P1 收官</small></h1>
+<div class="badges">
+  <span class="badge ok">三线全部完成</span>
+  <span class="badge">17 件产物 · 64 MB · 本页即检阅入口</span>
+  <span class="badge">许可硬闸已过（Community License，≤$20M 免费）</span>
+</div>
+<p class="lead">
+  你要做的事：逐件看图 / 听歌 / 播视频，对每件给判定（<b style="color:var(--acc)">升主力</b> /
+  <b style="color:var(--acc2)">留备选</b> / <b style="color:var(--bad)">出局</b>；音乐为甲乙双盲对决）。
+  选择自动保存在本页，全部评完点底部「复制判定结果」把 Markdown 发回对话即可拍板 P2。
+</p>
+
+<table class="budget">
+  <tr><th>线</th><th>迭代档配方（实测锁定）</th><th>墙钟</th><th>预算（§0）</th><th>判定</th></tr>
+  <tr><td>图像 · H3-Image</td><td>2048² · int8 DiT + qwen3vl int8 TE · 6 步 euler CFG1</td><td>~17.5s/张 warm（冷载 40s）</td><td>≤60s/张</td><td class="ok">✓</td></tr>
+  <tr><td>音乐 · MiniMax-Music3</td><td>60s 中文歌 · int8 DiT · 30 步 · CFG1.7</td><td>~110s/首</td><td>≤180s/首</td><td class="ok">✓</td></tr>
+  <tr><td>视频 · H3-33B I2V</td><td>1024×576 · 124帧/24fps(5.2s) · turbo_4step · 4 步</td><td>~110s/段（带原生音轨）</td><td>≤180s/段</td><td class="ok">✓</td></tr>
+  <tr><td>视频 · 出片档</td><td>1280×704 · 8 步 = 260s 超线</td><td>夜间批量专用，不进工坊迭代</td><td>—</td><td class="ok">✓（降档裁定）</td></tr>
+</table>
+<p class="lead">口径说明：图像 / 视频线本轮为 <b>H3 单组盲审</b>（现役 Qwen-Image / Wan2.1 未出对照图，先做绝对质量 + 速度判断）；音乐线为<b>真双盲</b>（MiniMax-Music3 挑战者 vs ACE-Step xl-turbo 现役）。</p>
+
+<!-- ============ 图像线 ============ -->
+<h2>① 图像线 · MiniMax-H3-Image <span class="sub">6 题 · 2048×2048（4MP） · 同题现役对照后续按需补跑 · 评的是：文字/场景控制力、细节密度、中文元素还原</span></h2>
+<div class="grid">
+
+  <div class="card" id="img-1"><span><span class="tag t-img">图 1</span><span class="tag">吉卜力</span></span>
+    <a href="ab_img_1_00001_.png" target="_blank"><img src="ab_img_1_00001_.png" loading="lazy" alt="图1"></a>
+    <div class="prompt">一只柴犬坐在洒满阳光的木质窗台上，窗外樱花与远山，吉卜力风格，柔和光线</div>
+    <div class="meta">2048² · 6 步 · <b>~17.5s</b> ✓ · <a class="jump" href="#vid-1">已作视频线题1首帧 ↓</a></div>
+    <div class="vrow" data-group="img1"></div>
+  </div>
+
+  <div class="card" id="img-2"><span><span class="tag t-img">图 2</span><span class="tag">中文文字牌匾</span></span>
+    <a href="ab_img_2_00001_.png" target="_blank"><img src="ab_img_2_00001_.png" loading="lazy" alt="图2"></a>
+    <div class="prompt">赛博朋克城市夜景，霓虹灯牌中文「旺柴」，雨后湿润路面反光，电影感构图</div>
+    <div class="meta">2048² · 6 步 · <b>~17.5s</b> ✓ · <a class="jump" href="#vid-2">已作视频线题2首帧 ↓</a> · 中文文字渲染重点题</div>
+    <div class="vrow" data-group="img2"></div>
+  </div>
+
+  <div class="card" id="img-3"><span><span class="tag t-img">图 3</span><span class="tag">超写实静物</span></span>
+    <a href="ab_img_3_00001_.png" target="_blank"><img src="ab_img_3_00001_.png" loading="lazy" alt="图3"></a>
+    <div class="prompt">青花瓷瓶插着红梅，深色木质案几，伦勃朗布光，超写实静物摄影</div>
+    <div class="meta">2048² · 6 步 · <b>~17.5s</b> ✓ · <a class="jump" href="#vid-3">已作视频线题3首帧 ↓</a></div>
+    <div class="vrow" data-group="img3"></div>
+  </div>
+
+  <div class="card" id="img-4"><span><span class="tag t-img">图 4</span><span class="tag">水墨/竖构图</span></span>
+    <a href="ab_img_4_00001_.png" target="_blank"><img src="ab_img_4_00001_.png" loading="lazy" alt="图4"></a>
+    <div class="prompt">水墨风格的中国龙盘旋于云海之上，朱红与金色点缀，竖幅构图</div>
+    <div class="meta">2048² · 6 步 · <b>~17.5s</b> ✓ · <a class="jump" href="#vid-4">已作视频线题4首帧 ↓</a></div>
+    <div class="vrow" data-group="img4"></div>
+  </div>
+
+  <div class="card" id="img-5"><span><span class="tag t-img">图 5</span><span class="tag">城市/人群</span></span>
+    <a href="ab_img_5_00001_.png" target="_blank"><img src="ab_img_5_00001_.png" loading="lazy" alt="图5"></a>
+    <div class="prompt">未来感中国城市地铁站台，乘客剪影，蓝橙对比色调，广角镜头</div>
+    <div class="meta">2048² · 6 步 · <b>~17.5s</b> ✓</div>
+    <div class="vrow" data-group="img5"></div>
+  </div>
+
+  <div class="card" id="img-6"><span><span class="tag t-img">图 6</span><span class="tag">胶片/市井</span></span>
+    <a href="ab_img_6_00001_.png" target="_blank"><img src="ab_img_6_00001_.png" loading="lazy" alt="图6"></a>
+    <div class="prompt">老北京胡同清晨，糖葫芦摊，蒸汽与阳光光束，胶片质感</div>
+    <div class="meta">2048² · 6 步 · <b>~17.5s</b> ✓</div>
+    <div class="vrow" data-group="img6"></div>
+  </div>
+
+</div>
+
+<!-- ============ 视频线 ============ -->
+<h2>② 视频线 · MiniMax-H3 33B（I2V） <span class="sub">4 题 · 首帧 = 上方图像产物（图→视频全链验证） · 每段 5.2s · 自带原生音轨 · 评的是：主体一致性、运动合理性、音轨可用性</span></h2>
+<div class="grid">
+
+  <div class="card wide" id="vid-1"><span><span class="tag t-vid">视频 1</span><span class="tag">首帧=图1 柴犬</span><span class="tag">108s</span></span>
+    <video controls preload="metadata" src="ab_vid_1_00001_.mp4"></video>
+    <div class="prompt">一只柴犬在窗台兴奋地摇尾巴，樱花瓣飘落，阳光光斑闪烁，镜头缓缓推近</div>
+    <div class="meta">1024×576 · 124帧 · turbo_4step · 4 步 · <b>~110s/段 ✓</b> · 原生音轨</div>
+    <div class="vrow" data-group="vid1"></div>
+  </div>
+
+  <div class="card wide" id="vid-2"><span><span class="tag t-vid">视频 2</span><span class="tag">首帧=图2 旺柴霓虹</span><span class="tag">中文文字动态</span></span>
+    <video controls preload="metadata" src="ab_vid_2_00001_.mp4"></video>
+    <div class="prompt">霓虹灯牌的中文「旺柴」文字闪烁流动，雨滴落下路面反光跳动，镜头横移</div>
+    <div class="meta">1024×576 · 124帧 · turbo_4step · 4 步 · <b>~110s/段 ✓</b> · 原生音轨</div>
+    <div class="vrow" data-group="vid2"></div>
+  </div>
+
+  <div class="card wide" id="vid-3"><span><span class="tag t-vid">视频 3</span><span class="tag">首帧=图3 青花瓷</span><span class="tag">静物微动</span></span>
+    <video controls preload="metadata" src="ab_vid_3_00001_.mp4"></video>
+    <div class="prompt">青花瓷瓶静物，梅花枝条轻微摇曳，光线缓慢扫过瓶身，镜头环绕</div>
+    <div class="meta">1024×576 · 124帧 · turbo_4step · 4 步 · <b>~110s/段 ✓</b> · 原生音轨</div>
+    <div class="vrow" data-group="vid3"></div>
+  </div>
+
+  <div class="card wide" id="vid-4"><span><span class="tag t-vid">视频 4</span><span class="tag">首帧=图4 水墨龙</span><span class="tag">大运动</span></span>
+    <video controls preload="metadata" src="ab_vid_4_00001_.mp4"></video>
+    <div class="prompt">水墨中国龙在云海中穿行盘旋，墨迹晕染流动，镜头跟随龙身</div>
+    <div class="meta">1024×576 · 124帧 · turbo_4step · 4 步 · <b>~110s/段 ✓</b> · 原生音轨</div>
+    <div class="vrow" data-group="vid4"></div>
+  </div>
+
+  <div class="card wide"><span><span class="tag t-vid">MV 拼接演示</span><span class="tag">视频1+视频2</span><span class="tag">10.37s 无缝</span></span>
+    <video controls preload="metadata" src="ab_mv_concat_demo.mp4"></video>
+    <div class="prompt">壳端 ffmpeg concat 双段拼接演示：段边界无缝、音轨随段切换——MV 精选段交付链已走通（不计判定，看个感觉即可）</div>
+  </div>
+
+</div>
+
+<!-- ============ 音乐线 ============ -->
+<h2>③ 音乐线 · MiniMax-Music3 vs ACE-Step（真双盲） <span class="sub">3 题 × 甲/乙 · 随机分配，评完点「揭晓」看是谁 · 评的是：人声质感、曲式完整度、hook 记忆点、歌词-旋律贴合、中文歌声</span></h2>
+<div class="grid" id="musicGrid"></div>
+
+<!-- ============ 高质量档（改善档 · 对比） ============ -->
+<h2>④ 高质量档 · 改善对比 <span class="sub">2026-11-18 追加 · 同一题面重跑 · 只改采样参数（模型/量化/扩写一律不动）· 左盲评档 / 右改善档逐件并排</span></h2>
+<p class="lead">
+  根因定位（非模型、非量化、非扩写）：图像 <b class="warn">CFG1.0 + 6 步</b> → 失焦、中文文字糊成一团 → 改 <b style="color:var(--acc)">CFG5.0 + 24 步</b>；
+  视频 <b class="warn">turbo_4step + 4 步</b>（且首帧是盲评糊图）→ 改 <b style="color:var(--acc)">turbo_8step + 8 步 + 首帧用改善后高质图</b>；
+  音乐 <b class="warn">空歌词 lyrics=</b> → 听不出在唱什么 → 改 <b style="color:var(--acc)">补中文歌词（verse/chorus）</b>。三档逐件对比如下。
+</p>
+
+<h3 class="sub">④-A 图像 · CFG 1.0→5.0 · 步数 6→24</h3>
+<div class="grid" id="hiImgGrid"></div>
+
+<h3 class="sub">④-B 视频 · turbo_4step→8step · 步数 4→8 · 首帧改用改善后高质图</h3>
+<div class="grid" id="hiVidGrid"></div>
+
+<h3 class="sub">④-C 音乐 · 空歌词→补中文歌词（同 caption 同 60s 同 int8 模型）</h3>
+<div class="grid" id="hiMusGrid"></div>
+
+<!-- ============ 施工发现（盲评后再展开） ============ -->
+<details>
+  <summary>⚠ 施工发现与过程数据（建议评完再展开，避免先入为主）</summary>
+  <ul>
+    <li><b class="warn">对照组漂移实锤</b>：ACE-Step 直发模式把「温暖的中文民谣，女声轻柔」扩成了<b>英文器乐</b> caption——服务端 LM 语种/人声漂移。若你听到甲/乙某边没有中文人声，大概率是它。反向印证 app 侧扩写模板钉语言/人声的价值。</li>
+    <li><b>视频速度阶梯</b>：1280×704 冷 280s → warm 260s（超线）→ 768p 4步 200s → <b>576p 4步 110s ✓</b>（迭代档锁定）。</li>
+    <li><b>显存/内存账</b>：权重架 105G（三精度层），运行时 int8 档 ~47G；ComfyUI 生成完自动卸载，驻留 ~3.5G。</li>
+    <li><b>三连坑（已修）</b>：start.sh 相对路径 cd 后失效（已改绝对路径并回传）；modelscope 静默挂起（改 Windows 权重 tar 直传 28G）；query_result 实为 task_id_list + result 是 JSON 字符串。</li>
+    <li><b>许可义务备忘</b>：商用 UI 必须显著署名 "MiniMax H3" / "MiniMax-Music3"——P2 落生成物角标 + 元数据 attribution。</li>
+  </ul>
+</details>
+
+<!-- ============ 判定汇总 ============ -->
+<div class="summary">
+  <h2 style="border:none;margin:0;padding:0;font-size:17px">判定汇总 <span class="progress" id="prog"></span></h2>
+  <p class="lead">评完点下方按钮复制，回对话粘贴即可；选择自动留存本页（换浏览器/清缓存会丢）。</p>
+  <textarea id="sumBox" readonly></textarea>
+  <div class="srow">
+    <button id="copyBtn">复制判定结果</button>
+    <button class="ghost" id="resetBtn">清空全部判定</button>
+    <span id="copyTip" class="progress"></span>
+  </div>
+</div>
+
+<footer>
+  <p>归档：DGX <code>~/h3-eval/results/ab/</code>（本目录为其 Windows 镜像副本 <code>E:\DTXY\WangCai\tools\h3-eval\ab\</code>）·
+     方案与全程施工记录：<code>docs/minimax-h3-multimodal-eval-plan.md</code> §6</p>
+  <p>配方复现脚本：DGX <code>~/h3-eval/run_ab_{image,music,video}.py</code> + <code>ab_prompts.py</code>（固定 seed，可复跑）</p>
+  <p>许可：MiniMax Community License——商用 UI 需显著署名 <b>MiniMax H3</b> / <b>MiniMax-Music3</b>（P2 角标义务）；
+     对照组 ACE-Step 1.5；宿主 DGX Spark GB10 · ComfyUI 0.35 · 停服的 :8090 恢复命令：<code>systemctl --user start qwen38-fp4-8090.service</code></p>
+</footer>
+
+</div>
+
+<script>
+(function(){
+"use strict";
+/* ---------- 题面数据 ---------- */
+var GROUPS = [
+  {name:"img1", line:"图像", label:"图1 柴犬窗台（吉卜力）"},
+  {name:"img2", line:"图像", label:"图2 赛博「旺柴」霓虹夜景"},
+  {name:"img3", line:"图像", label:"图3 青花瓷红梅静物"},
+  {name:"img4", line:"图像", label:"图4 水墨龙云海"},
+  {name:"img5", line:"图像", label:"图5 未来地铁站台"},
+  {name:"img6", line:"图像", label:"图6 胡同清晨糖葫芦"},
+  {name:"vid1", line:"视频", label:"视频1 柴犬摇尾（首帧=图1）"},
+  {name:"vid2", line:"视频", label:"视频2 旺柴霓虹动态（首帧=图2）"},
+  {name:"vid3", line:"视频", label:"视频3 青花瓷微动（首帧=图3）"},
+  {name:"vid4", line:"视频", label:"视频4 水墨龙穿行（首帧=图4）"},
+  {name:"mus1", line:"音乐", label:"题1 中文民谣（木吉他/女声/90BPM）"},
+  {name:"mus2", line:"音乐", label:"题2 国风电子（古筝/大鼓/105BPM）"},
+  {name:"mus3", line:"音乐", label:"题3 中文流行摇滚（男声/电吉他/120BPM）"}
+];
+var OPTS = [["up","升主力"],["keep","留备选"],["out","出局"],["tie","待定"]];
+var MUS_OPT = [["a","甲胜"],["b","乙胜"],["tie","平手"],["tie2","待定"]];
+var PAIRS = [
+  {id:"mus1", files:["ab_mus_1_00001.mp3","ab_ace_mus_1.mp3"]},
+  {id:"mus2", files:["ab_mus_2_00001.mp3","ab_ace_mus_2.mp3"]},
+  {id:"mus3", files:["ab_mus_3_00001.mp3","ab_ace_mus_3.mp3"]}
+];
+function engineOf(f){ return f.indexOf("ab_ace")===0 ? "ace" : "music3"; }
+var ENG_NAME = { music3:"MiniMax-Music3（挑战者）", ace:"ACE-Step xl-turbo（现役对照）" };
+
+/* ---------- 存储 ---------- */
+var VKEY="h3ab_verdicts_v1", AKEY="h3ab_assign_v1";
+function loadJSON(k){ try{ return JSON.parse(localStorage.getItem(k)); }catch(e){ return null; } }
+function saveJSON(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+var V = loadJSON(VKEY) || {};
+
+/* ---------- 渲染 判定行（图像/视频静态行 + 音乐动态行共用） ---------- */
+function renderVrow(row){
+  var g = row.getAttribute("data-group");
+  var isMus = g.indexOf("mus")===0;
+  var opts = isMus ? MUS_OPT : OPTS;
+  row.innerHTML = opts.map(function(o){
+    return '<label><input type="radio" name="'+g+'" value="'+o[0]+'"><span>'+o[1]+'</span></label>';
+  }).join("");
+  if(V[g]){ var el=row.querySelector('input[value="'+V[g]+'"]'); if(el) el.checked=true; }
+}
+document.querySelectorAll(".vrow").forEach(renderVrow);
+
+/* ---------- 音乐双盲分配 + 渲染 ---------- */
+var assign = loadJSON(AKEY);
+var dirty = !assign;
+if(!assign || assign.length!==PAIRS.length){ assign = PAIRS.map(function(){return Math.random()<0.5;}); }
+saveJSON(AKEY, assign); // 立即持久化，刷新不变
+var grid = document.getElementById("musicGrid");
+PAIRS.forEach(function(p, i){
+  // assign[i]=true → 甲拿 files[1]
+  var fileA = assign[i] ? p.files[1] : p.files[0];
+  var fileB = assign[i] ? p.files[0] : p.files[1];
+  var engA = engineOf(fileA), engB = engineOf(fileB);
+  var card = document.createElement("div");
+  card.className = "card wide";
+  card.id = "mus-" + (i+1);
+  card.innerHTML =
+    '<span><span class="tag t-mus">盲听题 '+(i+1)+'</span><span class="tag">60s/首</span><span class="tag">甲乙随机分配</span></span>'+
+    '<div class="pair">'+
+      '<div class="slot audio-a" id="slotA'+i+'"><div class="who">甲</div><audio controls preload="none" src="'+fileA+'" style="width:100%"></audio><div class="eng"></div></div>'+
+      '<div class="slot audio-b" id="slotB'+i+'"><div class="who">乙</div><audio controls preload="none" src="'+fileB+'" style="width:100%"></audio><div class="eng"></div></div>'+
+    '</div>'+
+    '<div class="meta">同一题面发给两个引擎各生成一首 60s 完整歌（Music3：LM 代写歌词；ACE-Step：现役 xl-turbo 档）· 耳机听更准</div>'+
+    '<div class="vrow" data-group="'+p.id+'"></div>'+
+    '<div><button class="ghost revealBtn" data-i="'+i+'">揭晓甲乙是谁</button></div>';
+  grid.appendChild(card);
+  card.setAttribute("data-engA", engA);
+  card.setAttribute("data-engB", engB);
+});
+grid.querySelectorAll(".vrow").forEach(renderVrow);
+document.querySelectorAll(".revealBtn").forEach(function(btn){
+  btn.addEventListener("click", function(){
+    var i = +btn.getAttribute("data-i");
+    var card = document.getElementById("mus-"+(i+1));
+    var eA = card.getAttribute("data-engA"), eB = card.getAttribute("data-engB");
+    card.classList.add("revealed");
+    document.getElementById("slotA"+i).classList.add(eA);
+    document.getElementById("slotB"+i).classList.add(eB);
+    document.getElementById("slotA"+i).querySelector(".eng").textContent = "= " + ENG_NAME[eA];
+    document.getElementById("slotB"+i).querySelector(".eng").textContent = "= " + ENG_NAME[eB];
+    btn.remove();
+  });
+});
+
+/* ---------- 判定持久化 + 汇总 ---------- */
+document.addEventListener("change", function(e){
+  if(e.target && e.target.matches('input[type="radio"]')){
+    V[e.target.name] = e.target.value;
+    saveJSON(VKEY, V);
+    refresh();
+  }
+});
+var sumBox = document.getElementById("sumBox");
+function pick(g, opts){
+  var v = V[g];
+  if(!v) return "（未评）";
+  for(var k=0;k<opts.length;k++) if(opts[k][0]===v) return opts[k][1];
+  return "（未评）";
+}
+function refresh(){
+  var n = GROUPS.filter(function(g){return !!V[g.name];}).length;
+  document.getElementById("prog").textContent = "（已评 "+n+" / "+GROUPS.length+" 项）";
+  var L = [];
+  L.push("# MiniMax 三模态 AB 盲评结果（2026-11-18）");
+  L.push("");
+  L.push("## 图像线 · H3-Image（2048²·6题·~17.5s/张）");
+  GROUPS.filter(function(g){return g.line==="图像";}).forEach(function(g,idx){
+    L.push("- "+(idx+1)+". "+g.label+"："+pick(g.name,OPTS));
+  });
+  L.push("");
+  L.push("## 视频线 · H3-33B I2V（576p·4题·~110s/段·原生音轨）");
+  GROUPS.filter(function(g){return g.line==="视频";}).forEach(function(g,idx){
+    L.push("- "+(idx+1)+". "+g.label+"："+pick(g.name,OPTS));
+  });
+  L.push("");
+  L.push("## 音乐线 · Music3 vs ACE-Step（3题双盲）");
+  GROUPS.filter(function(g){return g.line==="音乐";}).forEach(function(g,idx){
+    var p = PAIRS[idx];
+    var eA = ENG_NAME[engineOf(assign[idx] ? p.files[1] : p.files[0])];
+    var eB = ENG_NAME[engineOf(assign[idx] ? p.files[0] : p.files[1])];
+    var v = V[g.name], tail = "";
+    if(v==="a") tail = "（甲="+eA+"）";
+    else if(v==="b") tail = "（乙="+eB+"）";
+    else if(v==="tie") tail = "（甲="+eA+"，乙="+eB+"）";
+    L.push("- "+(idx+1)+". "+g.label+"："+pick(g.name,MUS_OPT)+tail);
+  });
+  L.push("");
+  L.push("## MV 拼接演示：另评（不计判定）");
+  sumBox.value = L.join("\n");
+}
+document.getElementById("copyBtn").addEventListener("click", function(){
+  sumBox.focus(); sumBox.select();
+  var ok=false;
+  try{ ok=document.execCommand("copy"); }catch(e){}
+  if(navigator.clipboard && navigator.clipboard.writeText){
+    navigator.clipboard.writeText(sumBox.value).then(function(){
+      document.getElementById("copyTip").textContent="已复制 ✓";
+    }, function(){
+      document.getElementById("copyTip").textContent = ok?"已复制 ✓":"已全选，请 Ctrl+C";
+    });
+  }else{
+    document.getElementById("copyTip").textContent = ok?"已复制 ✓":"已全选，请 Ctrl+C";
+  }
+});
+document.getElementById("resetBtn").addEventListener("click", function(){
+  if(!confirm("清空全部判定记录？")) return;
+  V={}; saveJSON(VKEY,V);
+  document.querySelectorAll('input[type="radio"]').forEach(function(r){ r.checked=false; });
+  refresh();
+});
+/* ---------- ④ 高质量档改善对比渲染 ---------- */
+(function(){
+  var IMG = [
+    {n:1,ab:"ab_img_1_00001_.png",hi:"hi_img_1.png",p:"一只柴犬坐在洒满阳光的木质窗台上，窗外樱花与远山，吉卜力风格，柔和光线"},
+    {n:2,ab:"ab_img_2_00001_.png",hi:"hi_img_2.png",p:"赛博朋克城市夜景，霓虹灯牌中文「旺柴」，雨后湿润路面反光，电影感构图"},
+    {n:3,ab:"ab_img_3_00001_.png",hi:"hi_img_3.png",p:"青花瓷瓶插着红梅，深色木质案几，伦勃朗布光，超写实静物摄影"},
+    {n:4,ab:"ab_img_4_00001_.png",hi:"hi_img_4.png",p:"水墨风格的中国龙盘旋于云海之上，朱红与金色点缀，竖幅构图"},
+    {n:5,ab:"ab_img_5_00001_.png",hi:"hi_img_5.png",p:"未来感中国城市地铁站台，乘客剪影，蓝橙对比色调，广角镜头"},
+    {n:6,ab:"ab_img_6_00001_.png",hi:"hi_img_6.png",p:"老北京胡同清晨，糖葫芦摊，蒸汽与阳光光束，胶片质感"}
+  ];
+  var VID = [
+    {n:1,ab:"ab_vid_1_00001_.mp4",hi:"hi_vid_1.mp4",p:"一只柴犬在窗台兴奋地摇尾巴，樱花瓣飘落，阳光光斑闪烁，镜头缓缓推近"},
+    {n:2,ab:"ab_vid_2_00001_.mp4",hi:"hi_vid_2.mp4",p:"霓虹灯牌的中文「旺柴」文字闪烁流动，雨滴落下路面反光跳动，镜头横移"},
+    {n:3,ab:"ab_vid_3_00001_.mp4",hi:"hi_vid_3.mp4",p:"青花瓷瓶静物，梅花枝条轻微摇曳，光线缓慢扫过瓶身，镜头环绕"},
+    {n:4,ab:"ab_vid_4_00001_.mp4",hi:"hi_vid_4.mp4",p:"水墨中国龙在云海中穿行盘旋，墨迹晕染流动，镜头跟随龙身"}
+  ];
+  var MUS = [
+    {n:1,ab:"ab_mus_1_00001.mp3",hi:"hi_mus_1.mp3",p:"温暖的中文民谣，木吉他指弹，女声轻柔干净，黄昏余晖氛围，副歌弦乐铺底，90 BPM，C 大调"},
+    {n:2,ab:"ab_mus_2_00001.mp3",hi:"hi_mus_2.mp3",p:"国风电子融合，古筝与合成器交织，节奏明快带中国大鼓，夜市灯火感，105 BPM"},
+    {n:3,ab:"ab_mus_3_00001.mp3",hi:"hi_mus_3.mp3",p:"深情的中文流行摇滚，男声沙哑有力量，电吉他 solo，副歌爆发，120 BPM，E 小调"}
+  ];
+  var ig=document.getElementById("hiImgGrid"), vg=document.getElementById("hiVidGrid"), mg=document.getElementById("hiMusGrid");
+  IMG.forEach(function(d){
+    ig.insertAdjacentHTML("beforeend",
+      '<div class="card wide"><span><span class="tag t-img">图 '+d.n+'</span><span class="tag">改善对比</span></span>'+
+      '<div class="pair">'+
+        '<div class="slot"><div class="who" style="color:var(--dim);font-size:15px">盲评 · CFG1.0 / 6步</div><a href="'+d.ab+'" target="_blank"><img src="'+d.ab+'" alt="img'+d.n+'-ab"></a></div>'+
+        '<div class="slot"><div class="who" style="color:var(--acc);font-size:15px">改善 · CFG5.0 / 24步</div><a href="'+d.hi+'" target="_blank"><img src="'+d.hi+'" alt="img'+d.n+'-hi"></a></div>'+
+      '</div><div class="prompt">'+d.p+'</div></div>'
+    );
+  });
+  VID.forEach(function(d){
+    vg.insertAdjacentHTML("beforeend",
+      '<div class="card wide"><span><span class="tag t-vid">视频 '+d.n+'</span><span class="tag">改善对比</span></span>'+
+      '<div class="pair">'+
+        '<div class="slot"><div class="who" style="color:var(--dim);font-size:15px">盲评 · turbo4 / 4步</div><video controls preload="metadata" src="'+d.ab+'" style="width:100%;max-height:220px"></video></div>'+
+        '<div class="slot"><div class="who" style="color:var(--acc);font-size:15px">改善 · turbo8 / 8步</div><video controls preload="metadata" src="'+d.hi+'" style="width:100%;max-height:220px"></video></div>'+
+      '</div><div class="prompt">'+d.p+'</div></div>'
+    );
+  });
+  MUS.forEach(function(d){
+    mg.insertAdjacentHTML("beforeend",
+      '<div class="card wide"><span><span class="tag t-mus">音乐 '+d.n+'</span><span class="tag">改善对比</span></span>'+
+      '<div class="pair">'+
+        '<div class="slot"><div class="who" style="color:var(--dim);font-size:15px">盲评 · 空歌词</div><audio controls preload="none" src="'+d.ab+'" style="width:100%"></audio></div>'+
+        '<div class="slot"><div class="who" style="color:var(--acc);font-size:15px">改善 · 有歌词</div><audio controls preload="none" src="'+d.hi+'" style="width:100%"></audio></div>'+
+      '</div><div class="prompt">'+d.p+'</div></div>'
+    );
+  });
+})();
+
+refresh();
+})();
+</script>
+</body>
+</html>

@@ -97,11 +97,36 @@ import '../services/image_gen_service.dart'
         kImageGenApiKeyId,
         kImageGenSlashPrefix;
 import '../services/image_prompt_rewriter.dart';
+import '../services/prompt_rewrite/prompt_rewrite_bridge.dart'
+    show RewriteBridge;
+import '../services/prompt_rewrite/rewrite_types.dart'
+    show RewriteChannelRequest;
+import '../services/video_gen_service.dart'
+    show
+        VideoGenException,
+        VideoGenErrorKind,
+        VideoGenResult,
+        VideoGenService,
+        kVideoGenSlashPrefix;
+import '../services/music_gen_service.dart'
+    show
+        MusicGenConfig,
+        MusicGenException,
+        MusicGenFormat,
+        MusicGenResult,
+        MusicGenService,
+        MusicGenErrorKind,
+        kMusicGenApiKeyId,
+        kMusicGenSlashPrefix;
 import 'agent_approval.dart'
     show sandboxApproverProvider, toolPreApproverProvider;
 import 'agent_state_provider.dart'
     show agentUiStateProvider, UiTimelineThinking, UiTimelineTool;
+import '../services/gen_config_loader.dart' show loadVideoGenConfig;
 import 'image_gen_provider.dart' show ImageGenJob, imageGenJobsProvider;
+import 'music_gen_provider.dart'
+    show MusicGenJob, musicGenJobsProvider;
+import 'video_gen_provider.dart' show VideoGenJob, videoGenJobsProvider;
 import 'shared_providers.dart'
     show inferenceServiceProvider, openAiServiceProvider;
 import 'settings_provider.dart' show settingsProvider;
@@ -764,6 +789,548 @@ class ChatNotifier extends StateNotifier<bool> {
   /// 服务端串行队列里的排队任务不受影响。
   void cancelImageGen() {
     ImageGenService.instance.cancelActive();
+  }
+
+  // ---- 视频生成（videogen :8901，prompt-expansion-plan v2.1 P1：三模态
+  // 统一草稿确认补齐聊天侧）。generateVideoDirect ↔ generateImageDirect、
+  // confirmVideoGen ↔ confirmImageGen、regenerateVideoRewrite ↔
+  // regenerateImageRewrite 一一镜像；扩写走统一四源链（RewriteBridge 的
+  // scene/motion/camera 通道），降级纪律同源——永不阻塞。----
+
+  /// 入口①：确定性直调出片（「/影 提示词」，不经主聊天 LLM）。
+  /// 壳已配置时先出 pendingVideoGen 确认卡（扩写三通道过目/编辑）；扩写
+  /// 失败或壳未配置直发（job 占位卡接管展示，分钟级任务）。
+  Future<void> generateVideoDirect(
+      String conversationId, String prompt) async {
+    var promptText = prompt.trim();
+    if (promptText.startsWith(kVideoGenSlashPrefix)) {
+      promptText = promptText.substring(kVideoGenSlashPrefix.length).trim();
+    }
+    if (promptText.isEmpty) return;
+    final jobs = _ref.read(videoGenJobsProvider.notifier);
+    if (jobs.state.containsKey(conversationId)) {
+      await _storage.saveMessage(ChatMessage(
+        id: 'vidbusy_${DateTime.now().millisecondsSinceEpoch}',
+        conversationId: conversationId,
+        role: MessageRole.assistant,
+        content: '🎬 已有出片任务进行中，请等待完成或先取消。',
+      ));
+      await _refreshConversationMeta(conversationId);
+      return;
+    }
+    await _storage.saveMessage(ChatMessage(
+      id: 'vidu_${DateTime.now().millisecondsSinceEpoch}',
+      conversationId: conversationId,
+      role: MessageRole.user,
+      content: promptText,
+    ));
+    await _refreshConversationMeta(conversationId);
+    final s = _ref.read(settingsProvider);
+    final cfg = await loadVideoGenConfig(_ref);
+    if (cfg.isConfigured) {
+      // 扩写在飞占位（生曲同款）：成功同 id upsert 转正为确认卡，
+      // 失败删行直发。
+      final placeholderId = 'vidp_${DateTime.now().millisecondsSinceEpoch}';
+      await _storage.saveMessage(ChatMessage(
+        id: placeholderId,
+        conversationId: conversationId,
+        role: MessageRole.assistant,
+        content: '🎬 画面扩写中（scene/motion/camera 三通道）…',
+      ));
+      await _refreshConversationMeta(conversationId);
+      final outcome = await RewriteBridge.rewrite(_ref,
+          modality: 'video',
+          req: RewriteChannelRequest(
+            modality: 'video',
+            channels: {'scene': promptText},
+            params: {'i2v': false, 'duration': s.workshopVideoDefaultDuration},
+          ));
+      final scene = outcome.channels['scene']?.trim() ?? '';
+      if (!outcome.failed && scene.isNotEmpty) {
+        final channels = {
+          'scene': scene,
+          'motion': outcome.channels['motion'] ?? '',
+          'camera': outcome.channels['camera'] ?? '',
+        };
+        await _storage.saveMessage(ChatMessage(
+          id: placeholderId,
+          conversationId: conversationId,
+          role: MessageRole.assistant,
+          content: _joinVideoChannels(channels),
+          genMeta: jsonEncode({
+            'pendingVideoGen': true,
+            'original': promptText,
+            'channels': channels,
+            'source': outcome.source,
+            'confirmed': false,
+            'duration': s.workshopVideoDefaultDuration,
+          }),
+        ));
+        await _refreshConversationMeta(conversationId);
+        return;
+      }
+      await _storage.deleteMessages([placeholderId]);
+      await _refreshConversationMeta(conversationId);
+    }
+    await _startVideoGen(conversationId, promptText);
+  }
+
+  /// 三通道 → 一条提示词（与工坊 adoptVideoExpansion 同拼接口径）。
+  static String _joinVideoChannels(Map<String, dynamic> channels) {
+    final parts = [
+      channels['scene']?.toString().trim() ?? '',
+      channels['motion']?.toString().trim() ?? '',
+      channels['camera']?.toString().trim() ?? '',
+    ].where((x) => x.isNotEmpty).join('，');
+    return parts;
+  }
+
+  /// 出片 job 本体：单飞占位 → 渲染（分钟级）→ 带 videoPath 的 assistant
+  /// 消息落库；失败写错误文案+原提示词。
+  Future<void> _startVideoGen(String conversationId, String promptText,
+      {int? durationSec}) async {
+    final jobs = _ref.read(videoGenJobsProvider.notifier);
+    if (jobs.state.containsKey(conversationId)) return; // 双保险
+    final cfg = await loadVideoGenConfig(_ref);
+    final duration = durationSec ?? cfg.effectiveDuration;
+    jobs.start(VideoGenJob(
+        conversationId: conversationId,
+        prompt: promptText,
+        duration: duration,
+        size: cfg.effectiveSize,
+        startedAt: DateTime.now()));
+    try {
+      final result = await VideoGenService.instance.generate(
+        config: cfg,
+        prompt: promptText,
+        durationSec: duration,
+        source: 'chat',
+      );
+      await _storage.saveMessage(ChatMessage(
+        id: 'vida_${DateTime.now().millisecondsSinceEpoch}',
+        conversationId: conversationId,
+        role: MessageRole.assistant,
+        content: '🎬 生成 · ${result.duration}s · ${result.size} · '
+            '${result.fps}fps · seed ${result.seed} · '
+            '${(result.ms / 1000).toStringAsFixed(1)}s',
+        videoPath: result.path,
+        genMeta: jsonEncode(result.metaJson()),
+      ));
+      await _refreshConversationMeta(conversationId);
+      if (_ref.read(settingsProvider).videoGenRoute == 'api') {
+        unawaited(_ref
+            .read(settingsProvider.notifier)
+            .recordApiGen('video'));
+      }
+    } on VideoGenException catch (e) {
+      final content = e.kind == VideoGenErrorKind.cancelled
+          ? '🎬 已取消生成。'
+          : '🎬 出片失败：${e.message}\n（提示词：$promptText —— 重发即可重试）';
+      await _storage.saveMessage(ChatMessage(
+        id: 'vide_${DateTime.now().millisecondsSinceEpoch}',
+        conversationId: conversationId,
+        role: MessageRole.assistant,
+        content: content,
+      ));
+      await _refreshConversationMeta(conversationId);
+    } catch (e) {
+      await _storage.saveMessage(ChatMessage(
+        id: 'vide_${DateTime.now().millisecondsSinceEpoch}',
+        conversationId: conversationId,
+        role: MessageRole.assistant,
+        content: '🎬 出片失败：$e\n（提示词：$promptText —— 重发即可重试）',
+      ));
+      await _refreshConversationMeta(conversationId);
+    } finally {
+      jobs.finish(conversationId);
+    }
+  }
+
+  /// 确认卡「生成视频」：[channels] 为卡面三编辑框现值（缺省用扩写稿），
+  /// [useOriginal] 真则用户原话直发。同 id replace 置 confirmed 再起 job。
+  Future<void> confirmVideoGen(String conversationId, String pendingId,
+      {Map<String, String>? channels, bool useOriginal = false}) async {
+    final msg = await _loadPendingVideoGen(conversationId, pendingId);
+    if (msg == null) return;
+    final meta = jsonDecode(msg.genMeta!) as Map<String, dynamic>;
+    final src = channels ??
+        (meta['channels'] is Map
+            ? Map<String, String>.from(meta['channels'] as Map)
+            : const <String, String>{});
+    final finalPrompt = useOriginal
+        ? meta['original']?.toString().trim() ?? ''
+        : _joinVideoChannels(src);
+    if (finalPrompt.isEmpty) return;
+    meta['confirmed'] = true;
+    meta['finalPrompt'] = finalPrompt;
+    if (channels != null) meta['channels'] = channels;
+    await _storage.saveMessage(ChatMessage(
+      id: msg.id,
+      conversationId: conversationId,
+      role: msg.role,
+      content: finalPrompt,
+      genMeta: jsonEncode(meta),
+    ));
+    await _refreshConversationMeta(conversationId);
+    await _startVideoGen(conversationId, finalPrompt,
+        durationSec: (meta['duration'] as num?)?.toInt());
+  }
+
+  /// 确认卡「重扩」：对 original 重走四源链（不滚雪球），失败卡面不动。
+  Future<void> regenerateVideoRewrite(
+      String conversationId, String pendingId) async {
+    final msg = await _loadPendingVideoGen(conversationId, pendingId);
+    if (msg == null) return;
+    final meta = jsonDecode(msg.genMeta!) as Map<String, dynamic>;
+    final s = _ref.read(settingsProvider);
+    final outcome = await RewriteBridge.rewrite(_ref,
+        modality: 'video',
+        req: RewriteChannelRequest(
+          modality: 'video',
+          channels: {'scene': meta['original']?.toString() ?? ''},
+          params: {
+            'i2v': false,
+            'duration': (meta['duration'] as num?)?.toInt() ??
+                s.workshopVideoDefaultDuration
+          },
+        ));
+    final scene = outcome.channels['scene']?.trim() ?? '';
+    if (outcome.failed || scene.isEmpty) return;
+    final channels = {
+      'scene': scene,
+      'motion': outcome.channels['motion'] ?? '',
+      'camera': outcome.channels['camera'] ?? '',
+    };
+    meta['channels'] = channels;
+    meta['source'] = outcome.source;
+    await _storage.saveMessage(ChatMessage(
+      id: msg.id,
+      conversationId: conversationId,
+      role: msg.role,
+      content: _joinVideoChannels(channels),
+      genMeta: jsonEncode(meta),
+    ));
+    await _refreshConversationMeta(conversationId);
+  }
+
+  /// 取未确认的 pendingVideoGen 卡（含解析校验）。
+  Future<ChatMessage?> _loadPendingVideoGen(
+      String conversationId, String pendingId) async {
+    final msgs = await _storage.getAllMessages(conversationId);
+    for (final m in msgs) {
+      if (m.id != pendingId || m.genMeta == null) continue;
+      try {
+        final meta = jsonDecode(m.genMeta!) as Map<String, dynamic>;
+        if (meta['pendingVideoGen'] == true && meta['confirmed'] != true) {
+          return m;
+        }
+      } catch (_) {}
+      return null;
+    }
+    return null;
+  }
+
+  /// 取消当前出片（占位卡取消键）：掐断在飞请求；壳队列任务不受影响。
+  void cancelVideoGen() {
+    VideoGenService.instance.cancelActive();
+  }
+
+  // ---- 音乐生成（ACE-Step，docs/music-gen-integration-plan.md）----
+  // 三函数与生图链一一镜像：generateMusicDirect ↔ generateImageDirect、
+  // confirmMusicGen ↔ confirmImageGen、regenerateMusicFormat ↔
+  // regenerateImageRewrite。差异：扩写走**服务端** /format_input
+  // （MusicGenService.format，app 侧无扩写模型档配置），降级纪律同源——
+  // 扩写失败/LM 未装载/开关关 → 直发生曲，永不阻塞。
+
+  /// 生曲配置快照（settings + 安全存储，密钥仅内存态；_imageGenConfig 同款）。
+  Future<MusicGenConfig> _musicGenConfig() async {
+    final s = _ref.read(settingsProvider);
+    String key = '';
+    try {
+      key = await apiKeyStore.read(kMusicGenApiKeyId) ?? '';
+    } catch (_) {
+      // fail-open：安全存储不可用时无 key 直连（401 文案引导去设置补 key）。
+    }
+    return MusicGenConfig(
+      enabled: s.musicGenEnabled,
+      baseUrl: s.musicGenBaseUrl,
+      model: s.musicGenModel,
+      defaultDuration: s.musicGenDefaultDuration,
+      apiKey: key,
+    );
+  }
+
+  /// 成曲/失败消息文案（入口①②共用一个形态，单真源）。
+  static String _musicGenResultText(MusicGenResult r) {
+    final m = r.metas;
+    final bpm = m['bpm'];
+    final mm = r.duration ~/ 60;
+    final ss = (r.duration % 60).toString().padLeft(2, '0');
+    return '🎵 生成 · $mm:$ss · seed ${r.seed} · '
+        '${(r.ms / 1000).toStringAsFixed(1)}s'
+        '${bpm is num ? ' · BPM ${bpm.toInt()}' : ''}';
+  }
+
+  /// 工具回调落库：智能体生曲同样以带 audioPath 的 assistant 消息持久化
+  /// （重进会话可回看；genMeta.kind=='music' 驱动音乐气泡渲染）。
+  Future<void> _saveGeneratedMusicMessage(
+      String conversationId, MusicGenResult result) async {
+    await _storage.saveMessage(ChatMessage(
+      id: 'musa_${DateTime.now().millisecondsSinceEpoch}',
+      conversationId: conversationId,
+      role: MessageRole.assistant,
+      content: _musicGenResultText(result),
+      audioPath: result.path,
+      genMeta: jsonEncode(result.metaJson()),
+    ));
+    await _refreshConversationMeta(conversationId);
+  }
+
+  /// 工坊 → 聊天唯一投递通道（creation-workshop-plan §2.3）：带资产
+  /// （audioPath/imagePaths/videoPath + genMeta）的 assistant 消息落库，
+  /// 气泡按 genMeta.kind 渲染（music→MusicBubble，video→视频卡）。
+  /// 工坊 controller 零 _storage 直连——消息落库真源钉死在本类。
+  Future<void> publishGeneratedAssetToChat(
+    String conversationId, {
+    required String text,
+    String? audioPath,
+    List<String>? imagePaths,
+    String? videoPath,
+    String? genMetaJson,
+  }) async {
+    await _storage.saveMessage(ChatMessage(
+      id: 'wksp_${DateTime.now().millisecondsSinceEpoch}',
+      conversationId: conversationId,
+      role: MessageRole.assistant,
+      content: text,
+      audioPath: audioPath,
+      imagePaths: imagePaths,
+      videoPath: videoPath,
+      genMeta: genMetaJson,
+    ));
+    await _refreshConversationMeta(conversationId);
+  }
+
+  /// 入口①：确定性直调生曲（不经主聊天 LLM，零 token）。
+  ///
+  /// 三态化（方案 §5.2）：user 消息落库 →（扩写开启且服务配置可用时）
+  /// **先出确认卡**——服务端 /format_input 把口语重写成歌曲蓝图（风格+
+  /// 歌词+时长），用户过目/改词后由 [confirmMusicGen] 真正生曲；扩写失败
+  /// 则**直发生曲**（compaction 同源降级纪律，永不阻塞）。直发路径内部：
+  /// 临时占位（musicGenJobsProvider，不入库）→ 完成才写带 audioPath 的
+  /// assistant 消息；失败写错误文案+原描述。
+  /// [prompt] 可带 [kMusicGenSlashPrefix] 前缀（「/曲 」），统一剥掉后入库。
+  Future<void> generateMusicDirect(
+      String conversationId, String prompt) async {
+    var promptText = prompt.trim();
+    if (promptText.startsWith(kMusicGenSlashPrefix)) {
+      promptText = promptText.substring(kMusicGenSlashPrefix.length).trim();
+    }
+    if (promptText.isEmpty) return;
+    final jobs = _ref.read(musicGenJobsProvider.notifier);
+    if (jobs.state.containsKey(conversationId)) {
+      await _storage.saveMessage(ChatMessage(
+        id: 'musbusy_${DateTime.now().millisecondsSinceEpoch}',
+        conversationId: conversationId,
+        role: MessageRole.assistant,
+        content: '🎵 已有生曲任务进行中，请等待完成或先取消。',
+      ));
+      await _refreshConversationMeta(conversationId);
+      return;
+    }
+    await _storage.saveMessage(ChatMessage(
+      id: 'musu_${DateTime.now().millisecondsSinceEpoch}',
+      conversationId: conversationId,
+      role: MessageRole.user,
+      content: promptText,
+    ));
+    await _refreshConversationMeta(conversationId);
+    final s = _ref.read(settingsProvider);
+    if (s.musicGenFormatEnabled) {
+      final cfg = await _musicGenConfig();
+      if (cfg.isConfigured) {
+        // 扩写在飞占位（2026-11-16 「扩写生成异常」治理）：LM 扩写一次
+        // 30~120s，此前 user 消息后整段静默——用户以为坏了。占位是普通
+        // assistant 文本泡（不带 genMeta，不触发确认卡组件），成功同 id
+        // upsert 转正为确认卡，失败删行直发（生曲 job 卡接管展示）。
+        final placeholderId =
+            'musp_${DateTime.now().millisecondsSinceEpoch}';
+        await _storage.saveMessage(ChatMessage(
+          id: placeholderId,
+          conversationId: conversationId,
+          role: MessageRole.assistant,
+          content: '🎼 歌曲蓝图撰写中（服务端 LM 扩写，约 30~120 秒，显卡忙时更久）…',
+        ));
+        await _refreshConversationMeta(conversationId);
+        final f = await MusicGenService.instance.format(
+          config: cfg,
+          prompt: promptText,
+          durationSec: cfg.effectiveDuration,
+        );
+        if (!f.failed && f.prompt.isNotEmpty) {
+          await _storage.saveMessage(ChatMessage(
+            id: placeholderId,
+            conversationId: conversationId,
+            role: MessageRole.assistant,
+            content: f.prompt,
+            genMeta: jsonEncode({
+              'pendingMusicGen': true,
+              'original': promptText,
+              'formatted': f.toJson(),
+              'confirmed': false,
+            }),
+          ));
+          await _refreshConversationMeta(conversationId);
+          return;
+        }
+        await _storage.deleteMessages([placeholderId]);
+        await _refreshConversationMeta(conversationId);
+      }
+    }
+    await _startMusicGen(conversationId, promptText);
+  }
+
+  /// 生曲 job 本体（确认卡与扩写跳过两路共用）：单飞占位 → 生曲 → 落库。
+  /// user 消息由调用方先行落库；这里只管占位、生成与结果消息。
+  Future<void> _startMusicGen(String conversationId, String promptText,
+      {String? lyrics, int? durationSec, bool formatted = false,
+      MusicGenFormat? conditioning}) async {
+    final jobs = _ref.read(musicGenJobsProvider.notifier);
+    if (jobs.state.containsKey(conversationId)) return; // 双保险（UI 已隐按钮）
+    final cfg = await _musicGenConfig();
+    final duration = durationSec ?? cfg.effectiveDuration;
+    jobs.start(MusicGenJob(
+        conversationId: conversationId,
+        prompt: promptText,
+        duration: duration,
+        startedAt: DateTime.now()));
+    try {
+      final result = await MusicGenService.instance.generate(
+        config: cfg,
+        prompt: promptText,
+        lyrics: lyrics,
+        durationSec: duration,
+        formatted: formatted,
+        conditioning: conditioning,
+      );
+      await _saveGeneratedMusicMessage(conversationId, result);
+    } on MusicGenException catch (e) {
+      final content = e.kind == MusicGenErrorKind.cancelled
+          ? '🎵 已取消生成。'
+          : '🎵 生曲失败：${e.message}\n（描述：$promptText —— 重发即可重试）';
+      await _storage.saveMessage(ChatMessage(
+        id: 'muse_${DateTime.now().millisecondsSinceEpoch}',
+        conversationId: conversationId,
+        role: MessageRole.assistant,
+        content: content,
+      ));
+      await _refreshConversationMeta(conversationId);
+    } catch (e) {
+      await _storage.saveMessage(ChatMessage(
+        id: 'muse_${DateTime.now().millisecondsSinceEpoch}',
+        conversationId: conversationId,
+        role: MessageRole.assistant,
+        content: '🎵 生曲失败：$e\n（描述：$promptText —— 重发即可重试）',
+      ));
+      await _refreshConversationMeta(conversationId);
+    } finally {
+      jobs.finish(conversationId);
+    }
+  }
+
+  /// 确认卡「生曲」：[editedPrompt] 风格稿现值、[editedLyrics] 歌词编辑框
+  /// 现值（卡总是传现值，与扩写稿对比判「未改动」）、[durationSec] 时长档
+  /// 覆盖；[useOriginal] 真则采用用户原话直发（服务端现场增强）。同 id
+  /// replace 标记 confirmed（按钮消失、500ms 轮询上屏），随后起 job。
+  Future<void> confirmMusicGen(String conversationId, String pendingId,
+      {String? editedPrompt, String? editedLyrics, int? durationSec,
+      bool useOriginal = false}) async {
+    final msg = await _loadPendingMusicGen(conversationId, pendingId);
+    if (msg == null) return;
+    final meta = jsonDecode(msg.genMeta!) as Map<String, dynamic>;
+    final formattedJson =
+        meta['formatted'] is Map ? meta['formatted'] as Map<String, dynamic> : null;
+    final format = formattedJson == null
+        ? null
+        : MusicGenFormat.fromJson(formattedJson, '');
+    final finalPrompt = (useOriginal
+            ? meta['original']
+            : (editedPrompt ?? format?.prompt ?? meta['original']))
+        .toString()
+        .trim();
+    if (finalPrompt.isEmpty) return;
+    final finalLyrics = (editedLyrics ?? format?.lyrics ?? '').trim();
+    // 未改动 = 与扩写稿完全一致 → 已格式化（关 use_format 防二次改写）；
+    // 改过词/用原话 → 交服务端现场增强（use_format=true）。
+    final unchanged = !useOriginal &&
+        format != null &&
+        finalPrompt == format.prompt &&
+        finalLyrics == format.lyrics;
+    meta['confirmed'] = true;
+    meta['finalPrompt'] = finalPrompt;
+    await _storage.saveMessage(ChatMessage(
+      id: msg.id,
+      conversationId: conversationId,
+      role: msg.role,
+      content: finalPrompt,
+      genMeta: jsonEncode(meta),
+    ));
+    await _refreshConversationMeta(conversationId);
+    await _startMusicGen(conversationId, finalPrompt,
+        lyrics: finalLyrics.isEmpty ? null : finalLyrics,
+        durationSec: durationSec ?? format?.duration,
+        formatted: unchanged);
+  }
+
+  /// 确认卡「重扩」：对 original 再调 /format_input 刷新卡面；失败保持
+  /// 现卡不动（regenerateImageRewrite 同款语义）。
+  Future<void> regenerateMusicFormat(
+      String conversationId, String pendingId) async {
+    final msg = await _loadPendingMusicGen(conversationId, pendingId);
+    if (msg == null) return;
+    final meta = jsonDecode(msg.genMeta!) as Map<String, dynamic>;
+    final s = _ref.read(settingsProvider);
+    if (!s.musicGenFormatEnabled) return;
+    final cfg = await _musicGenConfig();
+    if (!cfg.isConfigured) return;
+    final f = await MusicGenService.instance.format(
+      config: cfg,
+      prompt: meta['original']?.toString() ?? '',
+      durationSec: cfg.effectiveDuration,
+    );
+    if (f.failed || f.prompt.isEmpty) return;
+    meta['formatted'] = f.toJson();
+    await _storage.saveMessage(ChatMessage(
+      id: msg.id,
+      conversationId: conversationId,
+      role: msg.role,
+      content: f.prompt,
+      genMeta: jsonEncode(meta),
+    ));
+    await _refreshConversationMeta(conversationId);
+  }
+
+  /// 取未确认的 pendingMusicGen 卡（含解析校验），取不到返回 null。
+  Future<ChatMessage?> _loadPendingMusicGen(
+      String conversationId, String pendingId) async {
+    final msgs = await _storage.getAllMessages(conversationId);
+    for (final m in msgs) {
+      if (m.id != pendingId || m.genMeta == null) continue;
+      try {
+        final meta = jsonDecode(m.genMeta!) as Map<String, dynamic>;
+        if (meta['pendingMusicGen'] == true && meta['confirmed'] != true) {
+          return m;
+        }
+      } catch (_) {}
+      return null;
+    }
+    return null;
+  }
+
+  /// 取消当前生曲（占位卡的取消按钮）：掐断轮询/下载（无服务端 cancel
+  /// 端点，任务自然完成仅占一次队列，结果丢弃——方案 §9 风险表口径）。
+  void cancelMusicGen() {
+    MusicGenService.instance.cancelActive();
   }
 
   /// 回答 ask_user_question 的挂起提问（UI 卡片提交/点选项/跳过时调用）。
@@ -2826,6 +3393,14 @@ class ChatNotifier extends StateNotifier<bool> {
             : (result, prompt, model) => unawaited(_saveGeneratedImageMessage(
                 conversationId, result, prompt,
                 model: model)),
+        // 音乐生成（入口②）：同款门控语义，开关关闭时模型看不见工具。
+        // loader 在 execute 时取新配置（含安全存储密钥），成曲经回调落库。
+        musicGenConfigLoader:
+            settings.musicGenEnabled ? _musicGenConfig : null,
+        onMusicGenerated: conversationId == null
+            ? null
+            : (result) =>
+                unawaited(_saveGeneratedMusicMessage(conversationId, result)),
         // todo_write 成功 → 对话内固定 id 的「☑ 任务清单」活卡 upsert
         //（用户有地方看进度；固定 id 反复重写不刷屏，模型历史可见）。
         // 清单本体也按会话隔离存储（v3）：不同会话各看各的清单。

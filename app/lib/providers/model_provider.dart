@@ -418,7 +418,10 @@ class ModelManagerNotifier extends StateNotifier<ModelState> {
   ///   manifest preset** 回落；preset 命中时仍按实测上限收敛 ctx（纪律不动）。
   ///   模型未表态的项不再兜底手机端全局（contextSize/gpuLayers），让位
   ///   引擎默认与出厂 preset。
-  Future<bool> loadModelByLocalConfig(LocalModelConfig cfg) async {
+  /// [device]：工坊本地加载的设备族钉选（'NPU'|'CPU'，2026-11-17 拍板「只给
+  /// CPU/NPU/API 不给 GPU」）——透传到后端族过滤；null = 全局路由原样。
+  Future<bool> loadModelByLocalConfig(LocalModelConfig cfg,
+      {String? device}) async {
     if (_isBusy) return false;
     final cur = state.modelId;
     if (cur == cfg.id && state.isLoaded) return true;
@@ -444,6 +447,9 @@ class ModelManagerNotifier extends StateNotifier<ModelState> {
       if (cfg.hasEngine) {
         logs.add('指定引擎: ${cfg.engineId}（钉选；不可用时自动回落 Auto）');
       }
+      if (device != null) {
+        logs.add('设备族钉选: $device（工坊本地源——GPU 系引擎不参与）');
+      }
       if (cfg.customArgsList.isNotEmpty) {
         logs.add('自定义尾参: ${cfg.customArgsList.join(' ')}');
       }
@@ -466,6 +472,7 @@ class ModelManagerNotifier extends StateNotifier<ModelState> {
         draftPath: cfg.hasDraft ? cfg.draftPath : null,
         customArgs: cfg.customArgsList.isNotEmpty ? cfg.customArgsList : null,
         engineId: cfg.hasEngine ? cfg.engineId : null,
+        device: device,
       );
       if (ok) {
         state = ModelState(

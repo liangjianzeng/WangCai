@@ -10,6 +10,186 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
 
 此处累积已入库、随下一版发布的改动。
 
+### 修复 —— 工坊入口/风格融合 + 音乐扩写异常与显示治理（2026-11-16 用户实测复裁同日收口）
+
+- **入口位置（用户「创作工坊放到会话下面」）**：rail 入口从模型管理类区挪至
+  「会话」正下方——生成业务是会话的直接延续，排在模型管理之前（home_screen
+  入口块迁移）。
+- **风格融合（用户「进入的风格感觉和现有的有点差异」）**：工坊壳对齐设置页
+  设计语言——AppBar 18px 居中标题/46 紧凑/底部分界描边、TabBar 12px w600
+  +indicatorWeight 2 + Material 图标（emoji 退役）、EngineBar 芯片与画廊
+  过滤 chip 同套图标词汇（music_note/palette/movie）、画廊侧
+  surfaceContainerLow 面板容器。
+- **扩写「生成异常」根因收口**：服务端 /format_input 本体健康（中/英文
+  UTF-8 curl 均 200，caption/lyrics/BPM 齐；早先排查所见 500 = Git Bash
+  curl -d 中文按 GBK 发出所致，非产品缺陷）。真实病灶全在 app 侧：①LM 扩写
+  一次实测 25~40s（GPU 忙时更久）**零在飞反馈**——用户以为坏了连点，并发
+  请求排队互踩全超时（workshop_provider +expanding 在飞态：转圈+禁键+防重入
+  try/finally 必复位）；②receiveTimeout 60s 偏紧误伤 → 放宽 120s；③失败
+  原因被吞成「服务不可用」误导——format() 现识别 HTTP 200+body code=500
+  与 Dio 超时形态，MusicGenFormat.failReason 透传原文，卡片显示「扩写未
+  成功：{原因}」+ 重试键。
+- **扩写显示治理（music_tab _ExpansionCard 重写）**：Stateful 化补三件——
+  在飞进度行（「正在写歌曲蓝图（约 30~120s）」）、原话对照折叠行（聊天
+  确认卡同款交互）、歌词 8 行折叠+「展开全文（共 N 行）」（旧版硬截断无法
+  判断采用）、元数据一行（BPM/调性/拍号/语言/≈时长）。
+- **表里一致收口**：LM 回的任意秒数（实测 104/134）在采用与回放两处经
+  `nearestDurationStep` 收编最近档（30/60/120/180/300），根除「下拉显示
+  30s 实际生成 104s」分裂；LM 把口语短提示误判 `[Instrumental]`（中文实测
+  高发）不再覆盖用户已写歌词。
+- **歌词清晰度（用户「开头几句像样，后面完全听不出唱什么」）**：定性为
+  歌词密度撑不满目标时长→模型唱完给定内容进入即兴哼唱段。治理：歌词区
+  密度预警（可唱行×5s 估时不足目标 60% 即黄条提示，给「采用扩写稿/加词/
+  调短时长」三出口）；聊天链扩写在飞占位消息（普通气泡「歌曲蓝图撰写中」，
+  成功同 id upsert 转正卡/失败删行直发，根除 user 消息后整段静默）。
+- **测试**：新用例 12 条（provider 扩写回路 7：在飞/防重入/空白歌词折算
+  null/档位收编/nearestDurationStep 口径/[Instrumental] 守护/兜底不卡死；
+  service 2：body code=500 failReason、超时口径；widget 3：在飞反馈+
+  全文展开+采用收编、密度预警双向）。widget 冒烟注入 MemoryApiKeyStore
+  根治 loadMusicGenConfig 插件通道假时钟吊死。
+
+### 修复 —— 画廊删除 + 歌词糊化 vendor 侧根因终裁（2026-11-16 当日复裁，推翻「服务端本体健康」）
+
+- **歌词糊化根因终裁（推翻同日早前「真实病灶全在 app 侧」判定）**：用户
+  「还是老样子，歌词只有第一句正常」追到底——`/format_input` **带歌词必炸、
+  空歌词恒 200**，病灶在 vendor `llm_inference.py::_load_model_context`
+  （LM pt 后端 offload 上下卡上下文）三缺陷叠加：①**无锁**——生曲 worker
+  线程与 format 请求线程并发进出，一方 `to(cuda)` 半途另一方读到「首参已在
+  卡」即进 forward，撞 cpu 权重 `Expected all tensors on the same device
+  (cuda:0 and cpu)`/device-side assert；②guard `next(model.parameters())`
+  **只看首参**——半卡半内存混设备态被误判「已上卡」，此后每次带歌词 format
+  必炸（持久污染，解释「必炸」观感）；③装载在 try 外——16GB 卡显存紧张
+  装载抛异常 finally 不执行，混设备态**永驻**。空歌词走早退路径掩盖病灶。
+  歌词从未被 LM 格式化 → 模型裸唱用户原文 → 首句后糊。vendor 补丁
+  `tools/musicgen-server/patches/lm-offload-context-threadsafe.patch`
+  （RLock 串行化+parameters/buffers 全量判定自愈+装载失败回退 cpu）+同文件
+  `format_sample_from_input` **用户歌词原文保留**（官方实现让 LM 自由生成
+  歌词覆盖用户输入，1.7B LM 自由段实测产「PPM，需求说快乐的」×4 复读塌缩/
+  tokenizer 残渣行，采用即唱垃圾；docstring 口径本为 "preserved from
+  input"，LM 代写仅留空歌词场景）；验证资产 repro_mixed（注入混设备态
+  自愈）/poison_test（生曲→format 三回合 200+**歌词逐字保真**）/
+  poison_concurrent（生曲中 4 路并发 format 全 200——旧实现必炸时序）。
+  README vendor 补丁节同步。
+- **画廊删除（用户「历史生成素材允许用户删除，删除提示确认即可」）**：
+  `asset_store.deleteAsset`（主文件+sidecar+收藏标记同灭、幂等）；
+  `workshop_provider.deleteAsset`（store 失败状态不动回 false；gallery/
+  compareSel/focusAssetPath 三处收状态）；`asset_gallery` 卡片左下删除键
+  （与回放键对称）→ AlertDialog 确认（文件名+KB+「不可恢复」明示）→
+  SnackBar 回执 → 清理建议条随刷。测试：store 用例（灭失/标记不复活/幂等）
+  + provider 故障注入（FileSystemException→false 状态不动）+ widget 全链
+  （真 1×1 PNG 入画廊→删除键→确认框→取消保留→再删→空态+文件+sidecar
+  双灭）。
+- **测试基建与真溢出**：widget 冒烟 `setSurfaceSize` 设的是 **physical** 而
+  测试窗默认 dpr=3——「1200 宽」实际 400 逻辑像素，宽屏用例一直走窄屏分支
+  （画廊不渲染都没断言抓到）；pumpWorkshop 改 `tester.view.physicalSize +
+  devicePixelRatio=1.0` 直控。真宽屏随即暴露画廊头部过滤器 Row **19px 真
+  溢出**（380 面板宽，用户实际可见）——chip 区 Expanded+横向滚。删除确认
+  链真文件 IO 在假时钟挂起——runAsync 窗口内边放行事件循环边补帧
+  （settleWorkshop 同款），tearDown 删目录对 Image.file 残留句柄退避重试。
+
+### 新增 —— 创作工坊：音乐/图像/视频三模态一站式工作台（creation-workshop-plan 全量施工，2026-11-16 真机验证收口）
+
+- **形态拍板（方案 §9）**：C——rail 🎨 一入口 → 全屏工坊三页签；聊天流降级
+  **遥控器**（气泡 + 双向深链：工坊「发送到聊天」⇄ 气泡「在工坊打开」）；
+  视频**本地打底为主**（16GB LTX 快档）+ API 网关兜底位。方案文档
+  docs/creation-workshop-plan.md（§11 施工收口记录）。
+- **app 工坊壳（新文件 9 + 触点 7）**：`providers/workshop_provider.dart`
+  （Controller：三模态草稿永不丢/任务表/画廊状态/引擎三态/批量 seed 家族/
+  互斥预警；mounted 守卫防 dispose 后续写）；`screens/workshop/`：全屏壳
+  （≥900dp 左右分栏、窄屏画廊收 AppBar 抽屉）、EngineBar 三芯片
+  （musicgen/video 信 `models_initialized`、imagegen 信 `model_status`——
+  §3.2 判据表，勿单信 status）、AssetGallery（懒扫/收藏/回放/对比 ≤4/90 天
+  清理建议）、三页签工作台（扩写回路/参数外露/seed 锁/批量/停止/i2v 选帧）。
+- **资产真源**：`services/asset_store.dart`——**文件系统即真源**（documents/
+  {musicgen,imagegen,videogen}/YYYYMMDD/），生成侧同名 sidecar `.json` 落
+  参数（画廊回放数据源），标记独立 `wc_assets_marks.json`（收藏/最近打开，
+  **key 一律 canonicalize**——Windows 反斜杠 vs 手工正斜杠拼接双形态实锤，
+  收藏点了没生效的根因）；marks 5s 缓存写即失效。
+- **配置收口**：`services/gen_config_loader.dart`——聊天侧与工坊侧共用同一
+  配置快照函数（settingsProvider + SecureApiKeyStore 双源；密钥仅内存态，
+  ids `videogen`/`videogen-gateway` 各一把，兜底位 key 不泄漏本地壳）。
+- **聊天桥（唯一落库通道）**：ChatMessage 新列 `videoPath`（storage_service
+  幂等 ALTER 迁移 + CREATE TABLE 同步）；`publishGeneratedAssetToChat` 为
+  工坊资产落聊天唯一入口（genMeta kind 'video' 驱动）；VideoBubbleCard
+  （🎬 卡：打开/另存为/在工坊打开）；音乐/图像气泡补「在工坊打开」深链
+  （WorkshopScreen.openWithAsset：focusAsset 切页签+画廊定位+参数回放）。
+- **视频 service**：`services/video_gen_service.dart`（纯 Dart，ACE-Step
+  同款**异步三步** release_task→query_result 轮询→/v1/video 下载；单飞队列/
+  CancelToken/时长分档超时 600s/900s/错误归一化含 429 detail；`api:` 前缀
+  档切网关地址）。设置页新 `VideoGenSection`（本地壳/网关双地址 + 默认档位 +
+  两把 key + 测试连接）。
+- **壳 tools/videogen-server（:8901，八件）**：server.py（协议复刻 ACE-Step
+  三步；SIZES/DURATIONS 白名单 400；单 worker 串行队列——16GB 互斥根防线，
+  满 429；`VIDEOGEN_FAKE=1` 假出片验契约；真出片 diffusers LTX/Wan 惰性装载
+  + cpu_offload + empty_cache）；start.ps1（venv 探测序：自身 .venv →
+  imagegen .venv 复用；3.11~3.12 闸；依赖闸）；download_models.py
+  （modelscope **allow_patterns 收口**——LTX 仓库根混 13B/v0.9~0.9.8 全家桶
+  ~80GB，pipeline 实际只吃 transformer/text_encoder/vae/tokenizer/scheduler
+  五目录 + 两枚 index，实下 ~25GB）；smoke_test.py（health 形状/坏 size 400/
+  release/轮询收敛/seed 回声/下载非空六项）；api_gateway.py（:8902 骨架，
+  ProviderAdapter 留白——首个真实供应商按 README 判据用户拍板再接）；README
+  （端点契约为法/模型档位显存账/互斥矩阵/网关 go-no-go）。
+- **真机验证（5060Ti 16GB）**：fake 模 smoke 六项全绿（假 ffmpeg 兜底三档：
+  PATH → imageio-ffmpeg 自带二进制 → 4KB 占位——裸 "ffmpeg" FileNotFoundError
+  击穿任务面实锤）；**LTX 真出片** t2v 5s·832x480@16fps **暖机 54.3s/278KB
+  真 mp4**（锁 seed 回读进文件名、sidecar 完整、`/health`
+  models_initialized=true——`video_gen_live_test.dart` 常驻真机件，不可达
+  自动 SKIP）；共享 venv 补账 imageio/imageio-ffmpeg/**tiktoken/protobuf**
+  （transformers SentencePieceExtractor 缺 protobuf 静默回落 tiktoken →
+  spiece "Error parsing line"，真机三连坑 ffmpeg→tiktoken→protobuf）；
+  音乐工坊链路经 music_gen_live 真机过（XL 扩写 + 10s 样本歌 18.3s）。
+- **测试**：新增用例 35（video_gen_service 13 契约面含三步/请求体/错误映射/
+  健康/档位表 + workshop_provider 12 编排（批量 seed 家族 100/101/102、
+  formatted 采用、i2v 门禁、取消转发、sidecar 回放回填 seedLock） +
+  asset_store 4 + chat_message videoPath 2 + **工坊壳 widget 冒烟 3**——
+  EngineBar 窄屏 135px 溢出实锤收口（芯片区横向滚）；假 IO 等待照
+  plugins_panel_test runAsync 条件轮询纪律）；全量回归 **1571 绿 23 skip**；
+  analyze 新增文件零告警。release 不动、版本不 bump。
+
+### 新增 —— 生曲主线：ACE-Step 1.5 音乐生成全链路（2026-11-16 真机验证收口）
+
+- **选型**：[ACE-Step 1.5](https://github.com/ace-step/ACE-Step-1.5)（ACE Studio ×
+  阶跃星辰，**MIT 许可**，词曲唱一体，对比生图 Qwen-Image 研究许可合规账清零）。
+  方案文档 docs/music-gen-integration-plan.md（§0 与生图差异速览：服务端只做
+  **启动壳**端点零重实现 / 协议直连**原生异步三步** / 扩写在**模型内**
+  `/format_input`，app 侧零扩写代码）。
+- **壳（tools/musicgen-server）**：start.ps1/start.sh 幂等四步（python 3.11~3.12
+  探测→vendor 克隆→依赖闸→起服 :8900）；torch 2.7.1+cu128 三级取轮（本地
+  wheels/ → 阿里云 -f 页 → 官方源兜底，官方 170KB/s 实锤）；junction 对齐上游
+  硬编码（api 层 `project_root/checkpoints` 不认 `ACESTEP_CHECKPOINTS_DIR`
+  实锤——junction 回指 models/ 防双份 10G）；bin/ffmpeg.exe 前置 PATH（mp3
+  导出硬依赖，缺它任务 status=1 但 file 空实锤）；smoke_test.py 8 项契约冒烟。
+- **app**：`music_gen_service.dart`（纯 Dart+dio 异步三步：release_task → 2s
+  轮询 query_result → v1/audio 字节流下载落盘；单飞队列/CancelToken/超时长
+  分档 180s/300s/600s/错误归一化含 429 detail 透出/`format()` 降级纪律——
+  扩写失败 failed=true 直发永不阻塞）；chat_provider 三函数镜像
+  （generateMusicDirect/confirmMusicGen/regenerateMusicFormat，genMeta
+  `pendingMusicGen` 确认卡契约）；`MusicGenConfirmUnit` 分流 + 确认卡
+  （只读风格行+可编辑歌词稿+时长档三键）；`/曲` 斜杠命令（P0 无 chip）；
+  `generate_music` 智能体工具（不过确认流纪律同款）；设置节五字段+
+  测试连接（/health 免鉴权 + /v1/models Bearer 双形状兼容）；**音乐气泡
+  播放器**（audioplayers 零新依赖，genMeta `kind=='music'` 分流——audioPath
+  与语音回复共用字段；▶/⏸+进度+折叠歌词；单路音乐静态互斥；TTS 排除
+  音乐消息）。
+- **真机实测（5060Ti 16GB）**：模型 ModelScope 9.6GB 直连 12.5min；起服
+  GPU 5.9G 常驻；**smoke 8/8 全绿**（10s 样本冷机 39.0s 含首次装载 / 热机
+  14.1s）；**120s 中文歌词完整歌 ~100s**（120.02s/48kHz stereo/128kbps
+  ffprobe 实证，BPM/调性/拍号 CoT 元数据回读）；live Dart 测试 3/3（health/
+  format_input/端到端落盘全链打真服务）；app 新用例 32/32（service 20 +
+  确认卡状态机 12）+ 全量回归 1533 passed；analyze 零新增告警。与生图栈
+  16GB 显存**互斥错峰**（13.9G+8-9G>16G，双方 README/设置页/启动横幅
+  三处双向提示）。
+- **质量升级 X2 胜出（2026-11-16 用户实听裁决）**：首验「口齿不清/音乐重复」
+  → 两轮 A/B 实听（docs/ab-player.html，turbo 2B 五组对照全否决）→ 上
+  **XL turbo（4B DiT，19.9G）**：int8_weight_only 量化 + LM 卸载 CPU，
+  实测显存 **6.2G/16G**、60s 歌热机 30s（冷启 61s 含装载）；踩坑
+  `api_server.py` CLI 不认 `--quantization`（上游只做在 Gradio 参数）——
+  量化走 `ACESTEP_QUANTIZATION` env 通道（vendor 补丁
+  patches/api-startup-quantization.patch）。**裁决 X2（XL + thinking 开）
+  胜出**收口默认：start.ps1 缺省档翻 XL（量化+LM 卸载自动注入，裸 start
+  即胜出配方），客户端 thinking=true/steps=8 原口径零改动对齐。实战首曲
+  《慢红尘（微醺版）》180s 全稿 60s 直出（BPM 64 / B♭ 大调 CoT 元数据）。
+
 ### 新增 —— 生图主线升级「8899 壳一实例三角色」+ 提示词扩写确认流（2026-11-12 用户拍板「8899 壳一实例三角色（唯一零换载解）」，2026-11-13 实测收口）
 
 - **背景**：🎨/「/图」对 prompt 零加工，口语一两句直进 DiT 出图差。用户要求

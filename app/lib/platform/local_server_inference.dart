@@ -298,17 +298,31 @@ class LocalServerInference implements InferenceBackend {
   /// admission 违例=blocked（带建议改道，不去拉必崩的 server）。
   /// [engineId] 非空 = 模型级引擎钉选（LocalModelConfig.engineId）：命中即
   /// 直通（跳过打分，但仍受 admission 约束）；未命中留痕回落 Auto 打分。
+  /// [device] 非空（'NPU'|'CPU'）= 工坊本地加载的设备族钉选（2026-11-17 拍板
+  /// 「只给 CPU/NPU/API，不给 GPU」）：候选过滤到 OV NPU 引擎族（isNpu），
+  /// 钉选/打分都出不了这个族——Vulkan/CUDA 物理不可入选；族内被拦则如实拒绝
+  /// （不越界改道 GPU，与 npuFirst 核心档同一纪律）。
   Future<RoutingDecision> _route({
     required EngineRegistry reg,
     required String path,
     required int? nCtx,
     String? engineId,
+    String? device,
   }) async {
     if (engineId != null && engineId.isNotEmpty) {
       final inst = reg.instance(engineId);
       final m = inst == null ? null : reg.manifestOf(inst.id);
       final bin = inst?.binaryPath ?? m?.binary;
-      final hit = inst != null &&
+      final familyOk = device == null ||
+          (m != null &&
+              m.capabilities.devices
+                  .any((d) => d.toUpperCase().contains('NPU')));
+      if (!familyOk) {
+        _log('⛔ 工坊本地加载钉 $device 设备族，指定引擎 $engineId 非 OV 族'
+            '（GPU 系引擎不参与）——回落族内 Auto 路由');
+      }
+      final hit = familyOk &&
+          inst != null &&
           inst.enabled &&
           m != null &&
           m.kind != 'remote' &&
@@ -317,7 +331,9 @@ class LocalServerInference implements InferenceBackend {
           File(bin).existsSync();
       if (hit) {
         final p = _matchPreset(m, path);
-        final gen = _genOf(reg, m, engineId);
+        // device='CPU' = OV CPU 插件世界：NPU 预算先验（世代）不适用，
+        // 与 cuda/vulkan 同一免检语义（NPU 包线墙拦的是 NPU，不是 OV CPU）。
+        final gen = device == 'CPU' ? null : _genOf(reg, m, engineId);
         final measured = (await _bindingsFor(_basename(path)))
             .where((b) => b.engineId == engineId)
             .firstOrNull
@@ -332,7 +348,10 @@ class LocalServerInference implements InferenceBackend {
             generation: gen?.name,
             measuredCtx: measured,
             modelFile: _basename(path));
-        if (eval.violations.isNotEmpty) {
+        // 规则集是 NPU 域纪律（包线墙/崩溃名单都在 NPU 上实锤）；工坊 CPU
+        // 钉选走 OV CPU 插件，整组豁免（generation=null 在 triggers 里
+        // 只是「不做世代过滤」，不会让规则失效，必须显式跳过）。
+        if (device != 'CPU' && eval.violations.isNotEmpty) {
           // 兜底准入（2026-11-09）：触发规则全部声明 fallbackCtx（实测安全档）
           // 时不算死候选——实际收敛在 loadModel 落地；无安全档维持拒绝。
           final fb = eval.fallbackCtx;
@@ -352,6 +371,10 @@ class LocalServerInference implements InferenceBackend {
     for (final inst in reg.instances) {
       final m = reg.manifestOf(inst.id);
       if (m.kind == 'remote') continue; // loadModel 是本地意图；远端走请求路由
+      if (device != null &&
+          !m.capabilities.devices.any((d) => d.toUpperCase().contains('NPU'))) {
+        continue; // 工坊设备族钉选：GPU 系（Vulkan/CUDA）连候选都不进
+      }
       final bin = inst.binaryPath ?? m.binary;
       final installed = bin != null && bin.isNotEmpty && File(bin).existsSync();
       cands.add(EngineCandidate(
@@ -362,7 +385,7 @@ class LocalServerInference implements InferenceBackend {
         installed: installed,
       ));
       final p = _matchPreset(m, path);
-      final gen = _genOf(reg, m, inst.id);
+      final gen = device == 'CPU' ? null : _genOf(reg, m, inst.id);
       final measured = bindingsForModel
           .where((b) => b.engineId == inst.id)
           .firstOrNull
@@ -377,16 +400,24 @@ class LocalServerInference implements InferenceBackend {
           generation: gen?.name,
           measuredCtx: measured,
           modelFile: _basename(path));
-      if (eval.violations.isNotEmpty && eval.fallbackCtx == null) {
+      if (device != 'CPU' &&
+          eval.violations.isNotEmpty &&
+          eval.fallbackCtx == null) {
         // 兜底准入（2026-11-09）：可兜底的 ctx 门槛违例不作死候选（loadModel
         // 收敛到实测安全档继续加载）；无安全档（全禁入）照旧 blocked+不改道。
+        // CPU 钉选豁免同 pinned 路注释（NPU 域规则不拦 OV CPU）。
         blocked[inst.id] = eval.violations.join('；');
       }
     }
     // 路由现场快照（2026-11-07 装机排障：npus.isEmpty 无从取证）——候选、
     // 档位、拦截集一行打尽，NPU 候选为何缺席/为何被拦这里必有答案。
-    final tier = routingTierFromName(await _tierSetting());
-    AppLog.write('[route] model=${_basename(path)} tier=${tier.name} '
+    // 工坊族钉选无条件按核心档决策（候选已滤剩 OV 族，档位语义只剩 reason 文案；
+    // 全局档即使被切到 gpuSidecar 也不能把工坊加载引到 GPU 候选上）。
+    final tier = device != null
+        ? RoutingTier.npuFirst
+        : routingTierFromName(await _tierSetting());
+    AppLog.write('[route] model=${_basename(path)} tier=${tier.name}'
+        '${device != null ? ' devicePin=$device' : ''} '
         'candidates=${cands.map((c) => '${c.instanceId}:${c.enabled ? "on" : "off"}'
             '/${c.installed ? "in" : "out"}').join(' ')} '
         'blocked={${blocked.keys.join(',')}}');
@@ -540,12 +571,13 @@ class LocalServerInference implements InferenceBackend {
     String? draftPath,
     List<String>? customArgs,
     String? engineId,
+    String? device,
   }) async {
     try {
       await stopGeneration(); // 换载前掐掉在飞生成
       final reg = await _ensureRegistry();
       final decision = await _route(
-          reg: reg, path: path, nCtx: nCtx, engineId: engineId);
+          reg: reg, path: path, nCtx: nCtx, engineId: engineId, device: device);
       final instId = decision.instanceId;
       if (instId == null) {
         lastInstallSuggestion = decision.needInstall;
@@ -569,7 +601,9 @@ class LocalServerInference implements InferenceBackend {
       // 世代档案可覆盖（数据位）、该机实测 maxStableCtx 可上抬；cuda/vulkan
       // 不经此处逻辑（generation=null → 与旧行为逐位一致）。probeNpu 共享
       // 进程级缓存，首载付一次子进程成本，后续命中缓存零开销。
-      final gate = _npuGated(manifest);
+      // device='CPU'（工坊 CPU 钉选）：OV CPU 插件不过 NPU 世代预算/深 ctx
+      // FOLD 臂——那些是 NPU 包线纪律（gate 驱动 probeNpu/世代 ctx/NPUW env）。
+      final gate = device != 'CPU' && _npuGated(manifest);
       final npuInfo = gate ? await host.probeNpu() ?? host.lastNpuInfo : null;
       final npuGen = gate ? npuInfo?.generation : null;
       final bs = await _ensureBindings();
@@ -598,7 +632,8 @@ class LocalServerInference implements InferenceBackend {
           generation: npuGen?.name,
           measuredCtx: measured,
           modelFile: _basename(path));
-      if (preAdmission.violations.isNotEmpty) {
+      // CPU 钉选豁免（与 _route 两处同一纪律）：NPU 包线墙/兜底地板不拦 OV CPU。
+      if (device != 'CPU' && preAdmission.violations.isNotEmpty) {
         final fb = preAdmission.fallbackCtx;
         // 兜底档与实测档联运：该机实测跑通过更高 ctx（maxStableCtx）时以实测
         // 为准——「实测只抬高先验，不压低」（与 _ctxCeilingFor 同一不变量）；
@@ -647,7 +682,9 @@ class LocalServerInference implements InferenceBackend {
         chunk: chunk ?? dc?.chunk ?? preset?.chunk,
         // device 只对 OV 设备族有意义；llamacpp 驱动由 server 自己挑
         // （--list-devices 枚举），不伪造 'NPU' 误导日志/指纹。
-        device: dc?.device ??
+        // 工坊钉选（'NPU'|'CPU'）压过一切（链首，2026-11-17 拍板）。
+        device: device ??
+            dc?.device ??
             preset?.device ??
             (manifest.capabilities.devices
                     .any((d) => d.toUpperCase().contains('NPU'))
@@ -668,12 +705,14 @@ class LocalServerInference implements InferenceBackend {
         },
         extraArgs: tailArgs,
       );
-      final violations = manifest.checkAdmission(
-          ctx: cfg.ctx,
-          paramsB: cfg.paramsB,
-          generation: npuGen?.name,
-          measuredCtx: measured,
-          modelFile: _basename(path));
+      final violations = device == 'CPU'
+          ? const <String>[] // CPU 钉选：NPU 域名单整体豁免（同 _route/preAdmission 纪律）
+          : manifest.checkAdmission(
+              ctx: cfg.ctx,
+              paramsB: cfg.paramsB,
+              generation: npuGen?.name,
+              measuredCtx: measured,
+              modelFile: _basename(path));
       if (violations.isNotEmpty) {
         for (final v in violations) {
           _log('⛔ $v');
@@ -1037,7 +1076,7 @@ class LocalServerInference implements InferenceBackend {
   }) async {
     if (!_isReady()) throw StateError('模型未加载');
     final res = await _dio.post<Map<String, dynamic>>(
-      '${_host!.baseUrl}/completion',
+      '${_rawCompletionUrl()}/completion',
       data: {
         'prompt': prompt,
         'n_predict': maxTokens,
@@ -1048,6 +1087,16 @@ class LocalServerInference implements InferenceBackend {
     );
     final content = res.data?['content'];
     return content is String ? content : '';
+  }
+
+  /// raw 补全的基址：baseUrl 带 OpenAI 前缀 `/v1`（chat/completions 用它），
+  /// 而原生 raw 路由 `content` 格式的 `/completion` 挂在**根**上——
+  /// `/v1/completion` 不存在（实测 404；复数 `/v1/completions` 是 OpenAI
+  /// 形状返回 choices[].text，不是这里解析的顶层 content）。
+  /// 2026-11-17 装机实锤：扩写 localComplete 全量 404（假 server 单测期埋雷）。
+  String _rawCompletionUrl() {
+    final b = _host!.baseUrl ?? '';
+    return b.endsWith('/v1') ? b.substring(0, b.length - 3) : b;
   }
 
   @override
@@ -1119,7 +1168,7 @@ class LocalServerInference implements InferenceBackend {
           required double temperature,
           required double topP}) =>
       _streamRequest(
-        url: '${_host!.baseUrl}/completion',
+        url: '${_rawCompletionUrl()}/completion',
         buildBody: () async => {
           'prompt': prompt,
           'n_predict': maxTokens,

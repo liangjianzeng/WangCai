@@ -29,6 +29,8 @@ int4 TE **2.0s/80 token**（GPU，对比 CPU 档 20.8s）。辅档：
 `QI_SKIP_DIT=1`（TE-only 验收档）。bf16 TE 上卡 = 整卡塞满（16042/16311
 MiB 实锤）不可用。本地聊天模型（LFM2.5-24B ~13G / Bonsai-27B）与生图栈
 **互斥**口径不变；DGX Spark（128GB 统一内存）：`-TeDevice cuda` bf16 全常驻。
+**⚠️ 与生曲服务（tools/musicgen-server :8900，GPU ~5.9G 常驻实测）同卡互斥
+错峰**：13.9G + 8-9G > 16G，同开必爆（2026-11-16 生曲上线，双向提示）。
 
 ## 快速开始（一键脚本）
 

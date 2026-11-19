@@ -100,4 +100,72 @@ void main() {
     // toMap 契约同步（fromMap 的镜像面）。
     expect(img.toMap()['genMeta'], meta);
   });
+
+  test('v9 老库升级：缺 videoPath 列自动补列，视频/普通消息都能落库'
+      '（2026-11-17 装机实锤回归锚——openDatabase version 忘 bump 时 '
+      'onUpgrade 不触发，升级用户所有消息 INSERT 全挂）', () async {
+    // 手造 v9 存量库：messages = v9 出厂列集（无 videoPath），user_version=9。
+    final seed = await openDatabase(
+      StorageService.dbPathOverrideForTest!,
+      version: 9,
+      onCreate: (db, _) async {
+        await db.execute('''
+          CREATE TABLE conversations (
+            id TEXT PRIMARY KEY,
+            title TEXT NOT NULL DEFAULT '新对话',
+            modelId TEXT DEFAULT 'x',
+            projectId TEXT,
+            messageCount INTEGER DEFAULT 0,
+            titlePinned INTEGER DEFAULT 0,
+            createdAt INTEGER NOT NULL,
+            updatedAt INTEGER NOT NULL
+          )
+        ''');
+        await db.execute('''
+          CREATE TABLE messages (
+            id TEXT PRIMARY KEY,
+            conversationId TEXT NOT NULL,
+            role TEXT NOT NULL,
+            content TEXT NOT NULL,
+            imagePath TEXT,
+            imagePaths TEXT,
+            visionPaths TEXT,
+            attachments TEXT,
+            audioPath TEXT,
+            createdAt INTEGER NOT NULL,
+            isStreaming INTEGER DEFAULT 0,
+            inferenceStats TEXT,
+            kind TEXT,
+            toolData TEXT,
+            noticeCode TEXT,
+            genMeta TEXT,
+            FOREIGN KEY (conversationId) REFERENCES conversations(id) ON DELETE CASCADE
+          )
+        ''');
+      },
+    );
+    await seed.close();
+    // StorageService 以 version 10 打开 → onUpgrade 列级幂等补 videoPath。
+    final storage = StorageService();
+    await storage.saveMessage(ChatMessage(
+      id: 'vid1',
+      conversationId: 'up-conv',
+      role: MessageRole.assistant,
+      content: '🎬 成片已就绪',
+      videoPath: 'C:/fake/out/mv-1.mp4',
+      genMeta: '{"kind":"video","seed":7,"duration":5}',
+    ));
+    // 简单文本消息同样要过（装机事故的原实现场：每条消息都炸）。
+    await storage.saveMessage(ChatMessage(
+      id: 'txt1',
+      conversationId: 'up-conv',
+      role: MessageRole.user,
+      content: '你好',
+    ));
+    final msgs = await storage.getMessages('up-conv');
+    expect(msgs, hasLength(2));
+    expect(msgs.firstWhere((m) => m.id == 'vid1').videoPath,
+        'C:/fake/out/mv-1.mp4');
+    expect(msgs.firstWhere((m) => m.id == 'txt1').videoPath, isNull);
+  });
 }

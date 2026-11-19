@@ -82,3 +82,13 @@ packaging/dist/
 
 # 汪柴生图服务本地模型缓存（TE 17G / DiT，snapshot_download 落盘，绝不入库）
 tools/imagegen-server/models/
+
+# H3 / musicgen 过程产物与离线依赖（生成/下载即弃，绝不入库）
+# 2026-11-18 曾因 git add -A 把 3.27GB torch wheel + 一堆图/视频/音乐推爆 GitHub 2GB 包上限，被 remote rejected。
+tools/musicgen-server/wheels/
+tools/musicgen-server/ab_results/
+tools/musicgen-server/*.mp3
+tools/musicgen-server/*.err
+tools/h3-eval/ab/*.png
+tools/h3-eval/ab/*.mp4
+tools/h3-eval/ab/*.mp3

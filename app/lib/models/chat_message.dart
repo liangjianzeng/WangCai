@@ -154,6 +154,10 @@ class ChatMessage {
   /// 智能体附件文件名列表（≤5；本体在 documents/uploads/<convId>/）。
   final List<String>? attachments;
   final String? audioPath;
+
+  /// 工坊视频资产本地路径（creation-workshop-plan §2.3；genMeta.kind==
+  /// 'video' 驱动视频气泡渲染，与 audioPath+kind=='music' 同构）。
+  final String? videoPath;
   final DateTime timestamp;
   final bool isStreaming;
   final InferenceStats? inferenceStats;
@@ -184,6 +188,7 @@ class ChatMessage {
     List<String>? visionPaths,
     this.attachments,
     this.audioPath,
+    this.videoPath,
     DateTime? timestamp,
     this.isStreaming = false,
     this.inferenceStats,
@@ -243,6 +248,7 @@ class ChatMessage {
       'attachments':
           attachments == null ? null : jsonEncode(attachments),
       'audioPath': audioPath,
+      'videoPath': videoPath,
       'timestamp': timestamp.millisecondsSinceEpoch,
       'isStreaming': isStreaming ? 1 : 0,
       'inferenceStats': inferenceStats?.toMap(),
@@ -276,6 +282,7 @@ class ChatMessage {
       visionPaths: _decodeList(map['visionPaths']),
       attachments: _decodeList(map['attachments']),
       audioPath: map['audioPath'] as String?,
+      videoPath: map['videoPath'] as String?,
       timestamp: DateTime.fromMillisecondsSinceEpoch(map['timestamp'] as int),
       isStreaming: (map['isStreaming'] as int?) == 1,
       inferenceStats: stats is Map<String, dynamic> ? InferenceStats.fromMap(stats) : null,
@@ -319,6 +326,7 @@ class ChatMessage {
       visionPaths: visionPaths,
       attachments: attachments ?? this.attachments,
       audioPath: audioPath,
+      videoPath: videoPath,
       timestamp: timestamp,
       isStreaming: isStreaming ?? this.isStreaming,
       inferenceStats: inferenceStats ?? this.inferenceStats,

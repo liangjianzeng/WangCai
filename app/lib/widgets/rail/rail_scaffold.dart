@@ -124,12 +124,21 @@ class AppRail extends StatelessWidget {
               const SizedBox(height: 6),
               _RailLogo(onTap: onLogoTap, tooltip: logoTooltip),
               const _RailDivider(),
-              // 条目间 2px 呼吸缝：紧凑但不粘连（设计稿 gap:2）。
-              for (var i = 0; i < children.length; i++) ...[
-                if (i > 0) const SizedBox(height: 2),
-                children[i],
-              ],
-              const Spacer(),
+              // 条目区可滚（2026-11-16 创作工坊加条目后 14 枚）：高 DPI
+              // 缩放的矮窗口下裸 Column 会裁尾——中段滚动、底段常驻。
+              Expanded(
+                child: SingleChildScrollView(
+                  child: Column(
+                    children: [
+                      // 条目间 2px 呼吸缝：紧凑但不粘连（设计稿 gap:2）。
+                      for (var i = 0; i < children.length; i++) ...[
+                        if (i > 0) const SizedBox(height: 2),
+                        children[i],
+                      ],
+                    ],
+                  ),
+                ),
+              ),
               for (var i = 0; i < bottomChildren.length; i++) ...[
                 if (i > 0) const SizedBox(height: 2),
                 bottomChildren[i],

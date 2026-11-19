@@ -1,0 +1,10 @@
+{
+  "prompt": "温暖的民谣,木吉他+口琴,中速,治愈系",
+  "lyrics": "[Verse]\n旺财旺财 小小柴犬\n尾巴摇摇 迎接每一天\n\n[Chorus]\n旺财旺财 快乐无边\n陪你走过 四季变换",
+  "vocal_language": "zh",
+  "thinking": true,
+  "audio_format": "mp3",
+  "audio_duration": 120,
+  "batch_size": 1,
+  "inference_steps": 8
+}

@@ -1,0 +1,36 @@
+diff --git a/acestep/api/startup_model_init.py b/acestep/api/startup_model_init.py
+index 8121de7..a65c709 100644
+--- a/acestep/api/startup_model_init.py
++++ b/acestep/api/startup_model_init.py
+@@ -77,6 +77,14 @@ def do_model_initialization(
+         print(f"[API Server] Warning: Failed to download VAE model: {exc}")
+ 
+     print(f"[API Server] Loading primary DiT model: {config_path}")
++    # [wangcai patch 2026-11-16] api 启动链原本不接 quantization（恒 None）——
++    # 16GB 卡装 XL bf16（DiT ~10G）+ LM 必 OOM。用 ACESTEP_QUANTIZATION env 显式
++    # 驱动（缺省回落 gpu tier 的 quantization_default，语义与官方分档一致）。
++    quantization_kwarg = os.getenv("ACESTEP_QUANTIZATION") or (
++        "int8_weight_only" if gpu_config.quantization_default else None
++    )
++    if quantization_kwarg:
++        print(f"[API Server] DiT quantization: {quantization_kwarg}")
+     status_msg, ok = handler.initialize_service(
+         project_root=project_root,
+         config_path=config_path,
+@@ -85,6 +93,7 @@ def do_model_initialization(
+         compile_model=compile_model,
+         offload_to_cpu=offload_to_cpu,
+         offload_dit_to_cpu=offload_dit_to_cpu,
++        quantization=quantization_kwarg,
+     )
+     if not ok:
+         app.state._init_error = status_msg
+@@ -103,6 +112,8 @@ def do_model_initialization(
+         "compile_model": compile_model,
+         "offload_to_cpu": offload_to_cpu,
+         "offload_dit_to_cpu": offload_dit_to_cpu,
++        # [wangcai patch 2026-11-16] 按需换模重载同样带量化（XL 16GB 卡口径）。
++        "quantization": quantization_kwarg,
+     }
+     app.state._checkpoint_dir = checkpoint_dir
+     app.state._ensure_model_downloaded = ensure_model_downloaded

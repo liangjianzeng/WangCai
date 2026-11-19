@@ -77,6 +77,9 @@ const String wangcaiNpuManifestJson = '''
     {"ifCtxGt": 512, "ifParamsBAtLeast": 3.5, "fallbackCtx": 512,
      "message": "4B 级模型在 NPU 上超 512 上下文不可用（2026-11-07 本机实锤：Qwen3-4B@4096 首请求即 L0 UNINITIALIZED 500 Compute error；Spark@4096 预算非确定性塌方 0.42 t/s——bindings 旧档已按 stable 语义收回；2026-11-08 bench 复核：Qwen3-4B@ctx2176 编译 39s 过、首执行同样 UNINITIALIZED——包线墙实测钉在 512 上方）；ctx≤512 确定可用（Spark warm ≈6 t/s、Qwen3-4B bench 口径 tg 8.15 t/s——「历史 1.3 t/s」系旧引擎时代遗留口径，已翻案，详见 docs/HANDOFF.md 2026-11-08 节）",
      "suggestion": "NPU 档加载时自动回退 ctx≤512 先保可用，或 NPU 档配 LFM3-1.7B / Omni-2B（全 ctx 健康 21.6/21.9 t/s）"},
+    {"ifCtxGt": 8192, "fallbackCtx": 8192,
+     "message": "NPU 档 ctx 超 8192 越过验证包线：多级 decode 图（256~8192 级）命中判定失效，退化为全 ctx 单图（2026-11-17 装机实锤：LFM3-1.7B@16384 每条消息 craft_unchained_kv_mask cols=16384 全图跑，decode 2.27 t/s / prefill 41.5 t/s——对比同 DLL 验证档 c8192 15.0-15.2 t/s，docs/HANDOFF.md 多级图实测节）；≤8192 全级验证健康，decode 与 ctx 无关",
+     "suggestion": "NPU 档加载自动回退 ctx≤8192（速度档）；长上下文/智能体场景改用 CUDA/Vulkan 引擎"},
     {"ifModelGlob": "MiniCPM5-2B*.gguf",
      "message": "MiniCPM5-2B 在 NPU 引擎上过不了 4096 基本档（2026-11-07 本机实锤两种配方双死：preset 现配方 chunk256 编译过但首执行 ZE_RESULT_ERROR_DEVICE_LOST 设备挂死 server 随之崩；4B 家族先例 chunk128 编译管线卡死 >8min 后进程静默崩溃无任何错误行；旧机验收脚本 minicpm5-npu-accept.ps1 只验过 ctx 512——4096 从未被任何配方验证；对照组 Omni 同 ctx 同 DLL 全天健康，MiniCPM5 arch 特异性，详见 defect-npu-minicpm5-b12034）",
      "suggestion": "改用 CUDA/Vulkan 引擎跑 MiniCPM5-2B，或 NPU 档配 LFM3-1.7B / Omni-2B（Omni 已支持 NPU 读图）；NPU driver/引擎更新后按 defect 文档复验条件重测"}

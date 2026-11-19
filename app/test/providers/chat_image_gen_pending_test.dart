@@ -75,9 +75,9 @@ class _ScriptRewriter extends ImagePromptRewriter {
 /// 假生图服务：不起 HTTP；[gate] 非空则 generate 挂住等放行（测单飞互斥）。
 class _FakeGen extends ImageGenService {
   final prompts = <String>[];
-  final List<String> paths;
+  final List<String> paths = const ['C:/fake/img.png'];
   Completer<void>? gate;
-  _FakeGen({this.paths = const ['C:/fake/img.png']});
+  _FakeGen();
 
   @override
   Future<ImageGenResult> generate(
@@ -86,7 +86,8 @@ class _FakeGen extends ImageGenService {
       String? size,
       String? negative,
       int? seed,
-      int n = 1}) async {
+      int n = 1,
+      String source = 'chat'}) async {
     prompts.add(prompt);
     if (gate != null) await gate!.future;
     return ImageGenResult(

@@ -43,7 +43,10 @@ import '../providers/project_provider.dart'
     show activeProjectProvider, projectsProvider;
 import 'engine_install_dialog.dart';
 import 'engine_manager_section.dart' show EngineManagerSection; // WangCai 分叉 #8
-import 'image_gen_section.dart' show ImageGenSection; // 图像生成（Unsloth Studio）
+// 图像/音乐/视频三节（v2.1 §11.4）收敛到创作工坊「多模态设置」页统一管理，
+// 本页只留一张深链卡（workshop/multimodal_settings_screen.dart）。
+import 'workshop/multimodal_settings_screen.dart'
+    show MultimodalSettingsDeepLinkCard;
 import '../agent/adb/adb_client.dart';
 import '../agent/adb/adb_targets.dart';
 import '../agent/mcp/mcp_client.dart' show McpServerConfig;
@@ -256,6 +259,9 @@ class _ModelManagementBodyState extends ConsumerState<ModelManagementBody> {
     List<Widget> trailing = const [],
     VoidCallback? onToggleDefault,
     VoidCallback? onLoad,
+    // 2026-11-17 拍板「本地加载先选 CPU/NPU（API 走工坊来源），不给 GPU」：
+    // 非空时「加载」变下拉（NPU 加载/CPU 加载），优先于 onLoad。
+    ValueChanged<String>? onLoadDevice,
     VoidCallback? onUnload,
     VoidCallback? onEdit,
     VoidCallback? onDelete,
@@ -331,7 +337,10 @@ class _ModelManagementBodyState extends ConsumerState<ModelManagementBody> {
                     ),
                   ),
                 const SizedBox(width: 2),
-                if (onLoad != null)
+                if (onLoadDevice != null)
+                  _deviceLoadButton(
+                      isLoadingHere: isLoadingHere, onPick: onLoadDevice)
+                else if (onLoad != null)
                   _actionButton(
                       label: isLoadingHere ? '加载中' : '加载',
                       tone: true,
@@ -383,6 +392,40 @@ class _ModelManagementBodyState extends ConsumerState<ModelManagementBody> {
   }
 
   /// 紧凑按钮（高 30 / 字号 12 / 圆角 8）：tone=true 为 tonal 主操作。
+  /// 「加载 ▾」下拉：NPU / CPU 两档设备族钉选（2026-11-17 拍板）。
+  /// GPU 系（Vulkan/CUDA）无任何入口——引擎选择属「引擎管理/档位」另一域，
+  /// 模型行内加载只做本地 NPU/CPU（后端 _route 族过滤兜底）。
+  Widget _deviceLoadButton(
+      {required bool isLoadingHere, required ValueChanged<String> onPick}) {
+    final scheme = Theme.of(context).colorScheme;
+    return PopupMenuButton<String>(
+      enabled: !isLoadingHere,
+      tooltip: '选择加载设备（NPU/CPU，不给 GPU）',
+      itemBuilder: (_) => const [
+        PopupMenuItem(value: 'NPU', child: Text('NPU 加载（Intel AI Boost）')),
+        PopupMenuItem(value: 'CPU', child: Text('CPU 加载（OpenVINO CPU）')),
+      ],
+      onSelected: onPick,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+        decoration: BoxDecoration(
+          color: scheme.secondaryContainer.withValues(alpha: 0.8),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.memory, size: 13, color: scheme.onSecondaryContainer),
+          const SizedBox(width: 4),
+          Text(isLoadingHere ? '加载中' : '加载',
+              style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: scheme.onSecondaryContainer)),
+          Icon(Icons.expand_more, size: 14, color: scheme.onSecondaryContainer),
+        ]),
+      ),
+    );
+  }
+
   Widget _actionButton({
     required String label,
     VoidCallback? onPressed,
@@ -619,14 +662,14 @@ class _ModelManagementBodyState extends ConsumerState<ModelManagementBody> {
             : () => ref
                 .read(settingsProvider.notifier)
                 .setDefaultModel(isDefault ? null : m.id),
-        onLoad: !exists
+        onLoadDevice: !exists
             ? null
-            : () => _runLoad(
+            : (device) => _runLoad(
                   id: m.id,
                   name: m.displayName,
                   load: () => ref
                       .read(modelManagerProvider.notifier)
-                      .loadModelByLocalConfig(m),
+                      .loadModelByLocalConfig(m, device: device),
                 ),
         onUnload: isLoadedHere
             ? () => unloadModelAndNotify(ref, context, m.displayName)
@@ -5773,9 +5816,9 @@ class ApiSettingsBody extends ConsumerWidget {
           // 联网搜索（SearXNG 实例地址等）：与 API 接入同属"外部服务"配置。
           const WebSearchSettingsBody(),
           const SizedBox(height: 12),
-          // 图像生成（Unsloth Studio）：同属外部服务配置；独立文件
-          // image_gen_section.dart（vendored 文件只插一行，分叉清单同 #8 惯例）。
-          const ImageGenSection(),
+          // 图像/音乐/视频生成配置（v2.1 §11.4 收敛）：深链到创作工坊
+          // 「多模态设置」——三壳服务、扩写来源、路由网关、画廊策略一处管。
+          const MultimodalSettingsDeepLinkCard(),
         ],
       ),
     );

@@ -5,6 +5,10 @@ import '../agent/dev/ssh/secret_store.dart'
     show deleteSshSecrets, migrateSshSecrets, saveSshSecrets;
 import '../services/image_gen_service.dart'
     show kImageGenDefaultBaseUrl, kImageGenSizes;
+import '../services/music_gen_service.dart'
+    show kMusicGenDefaultBaseUrl, kMusicGenDurations;
+import '../services/video_gen_service.dart'
+    show kVideoGenDefaultBaseUrl, kVideoGenDurations, kVideoGenSizes;
 
 import '../agent/adb/adb_targets.dart';
 import '../agent/dev/ssh/ssh_credentials.dart' show SshConfig;
@@ -12,6 +16,7 @@ import '../agent/web_search/web_search_provider.dart';
 import '../models/agent_persona.dart';
 import '../models/api_model.dart';
 import '../models/local_model.dart';
+import '../models/model_registry.dart';
 import '../services/api_key_store.dart' // WangCai 分叉 #9：API key 安全存储
     show migrateApiKeysToSecure, overlayApiKeys, redactApiKeys;
 import '../services/settings_service.dart';
@@ -388,6 +393,307 @@ class SettingsNotifier extends StateNotifier<InferenceSettings> {
   /// 扩写模型（apiModels 档 id；空 = 跟随当前 API 主模型）。
   Future<void> setImageGenRewriteModelId(String value) async {
     state = state.copyWith(imageGenRewriteModelId: value.trim());
+    await _persist();
+  }
+
+  // ---- 音乐生成（ACE-Step，tools/musicgen-server :8900）----
+
+  /// 音乐生成总开关。开启时若地址为空且是 Windows，预填本机默认地址
+  /// （零配置起步；Linux 留空引导手填 LAN 地址）。
+  Future<void> setMusicGenEnabled(bool value) async {
+    var next = state.copyWith(musicGenEnabled: value);
+    if (value &&
+        state.musicGenBaseUrl.trim().isEmpty &&
+        defaultTargetPlatform == TargetPlatform.windows) {
+      next = next.copyWith(musicGenBaseUrl: kMusicGenDefaultBaseUrl);
+    }
+    state = next;
+    await _persist();
+  }
+
+  /// 生曲服务地址（空串 = Windows 回落本机默认 / 其他平台未配置）。
+  Future<void> setMusicGenBaseUrl(String value) async {
+    state = state.copyWith(musicGenBaseUrl: value.trim());
+    await _persist();
+  }
+
+  /// 生曲模型名（DiT 档 id，/v1/models 下拉）。
+  Future<void> setMusicGenModel(String value) async {
+    state = state.copyWith(musicGenModel: value.trim());
+    await _persist();
+  }
+
+  /// 默认生曲时长档（仅接受 kMusicGenDurations 内的值）。
+  Future<void> setMusicGenDefaultDuration(int value) async {
+    if (!kMusicGenDurations.contains(value)) return;
+    state = state.copyWith(musicGenDefaultDuration: value);
+    await _persist();
+  }
+
+  /// 生曲扩写开关（默认开；关 = 「/曲」回到直发旧行为）。
+  Future<void> setMusicGenFormatEnabled(bool value) async {
+    state = state.copyWith(musicGenFormatEnabled: value);
+    await _persist();
+  }
+
+  // ---- 创作工坊 · 视频模态（docs/creation-workshop-plan.md）----
+  // 图/音连接配置复用 imageGen*/musicGen* setter；这里只放视频与工坊行为项。
+
+  /// 视频生成总开关（开时 Windows 空地址预填本机默认 8901，三模态同款）。
+  Future<void> setWorkshopVideoEnabled(bool value) async {
+    var next = state.copyWith(workshopVideoEnabled: value);
+    if (value &&
+        state.workshopVideoBaseUrl.trim().isEmpty &&
+        defaultTargetPlatform == TargetPlatform.windows) {
+      next = next.copyWith(workshopVideoBaseUrl: kVideoGenDefaultBaseUrl);
+    }
+    state = next;
+    await _persist();
+  }
+
+  Future<void> setWorkshopVideoBaseUrl(String value) async {
+    state = state.copyWith(workshopVideoBaseUrl: value.trim());
+    await _persist();
+  }
+
+  /// 视频模型档（含 `api:` 兜底前缀；不校验枚举——网关可扩档）。
+  Future<void> setWorkshopVideoModel(String value) async {
+    state = state.copyWith(workshopVideoModel: value.trim());
+    await _persist();
+  }
+
+  Future<void> setWorkshopVideoApiBaseUrl(String value) async {
+    state = state.copyWith(workshopVideoApiBaseUrl: value.trim());
+    await _persist();
+  }
+
+  /// 视频时长档（仅接受 kVideoGenDurations）。
+  Future<void> setWorkshopVideoDefaultDuration(int value) async {
+    if (!kVideoGenDurations.contains(value)) return;
+    state = state.copyWith(workshopVideoDefaultDuration: value);
+    await _persist();
+  }
+
+  /// 视频分辨率档（仅接受 kVideoGenSizes）。
+  Future<void> setWorkshopVideoDefaultSize(String value) async {
+    if (!kVideoGenSizes.contains(value)) return;
+    state = state.copyWith(workshopVideoDefaultSize: value);
+    await _persist();
+  }
+
+  /// 工坊批量数记忆（1-4 夹取）。
+  Future<void> setWorkshopDefaultBatch(int value) async {
+    state = state.copyWith(workshopDefaultBatch: value.clamp(1, 4));
+    await _persist();
+  }
+
+  // ---- 统一扩写框架 + API 直驱 + 画廊策略（prompt-expansion-plan v2.1）----
+
+  static const Set<String> _kRewriteSourceValues = {
+    'auto', 'serverNative', 'loadedLlm', 'localNpu', 'api'
+  };
+  static const Set<String> _kClarifyModeValues = {'auto', 'off', 'always'};
+  static const Set<String> _kRouteValues = {'auto', 'localShell', 'api'};
+
+  /// 扩写源钉选（modality: music|image|video；auto = 默认优先级链）。
+  Future<void> setPromptRewriteSource(String modality, String value) async {
+    if (!_kRewriteSourceValues.contains(value)) return;
+    switch (modality) {
+      case 'music':
+        state = state.copyWith(promptRewriteSourceMusic: value);
+        break;
+      case 'image':
+        state = state.copyWith(promptRewriteSourceImage: value);
+        break;
+      default:
+        state = state.copyWith(promptRewriteSourceVideo: value);
+    }
+    await _persist();
+  }
+
+  /// 扩写模型（localNpu = 本地模型库 id；api = apiModels 档 id）。
+  Future<void> setPromptRewriteModel(String modality, String value) async {
+    final v = value.trim();
+    switch (modality) {
+      case 'music':
+        state = state.copyWith(promptRewriteModelMusic: v);
+        break;
+      case 'image':
+        state = state.copyWith(promptRewriteModelImage: v);
+        break;
+      default:
+        state = state.copyWith(promptRewriteModelVideo: v);
+    }
+    await _persist();
+  }
+
+  /// 提问模式（auto 缺口才问 | off 不问 | always 基线两问）。
+  Future<void> setPromptClarify(String modality, String value) async {
+    if (!_kClarifyModeValues.contains(value)) return;
+    switch (modality) {
+      case 'music':
+        state = state.copyWith(promptClarifyMusic: value);
+        break;
+      case 'image':
+        state = state.copyWith(promptClarifyImage: value);
+        break;
+      default:
+        state = state.copyWith(promptClarifyVideo: value);
+    }
+    await _persist();
+  }
+
+  /// 本地 NPU 扩写模型自动加载策略（ask|workshopOpen|never）。
+  Future<void> setLocalNpuAutoLoad(String value) async {
+    if (!{'ask', 'workshopOpen', 'never'}.contains(value)) return;
+    state = state.copyWith(localNpuAutoLoad: value);
+    await _persist();
+  }
+
+  /// 生成路由（RouteDecider：auto|localShell|api）。
+  Future<void> setGenRoute(String modality, String value) async {
+    if (!_kRouteValues.contains(value)) return;
+    switch (modality) {
+      case 'image':
+        state = state.copyWith(imageGenRoute: value);
+        break;
+      case 'music':
+        state = state.copyWith(musicGenRoute: value);
+        break;
+      default:
+        state = state.copyWith(videoGenRoute: value);
+    }
+    await _persist();
+  }
+
+  /// 图像 API 网关地址（openaiSync 族）。
+  Future<void> setImageGenApiBaseUrl(String value) async {
+    state = state.copyWith(imageGenApiBaseUrl: value.trim());
+    await _persist();
+  }
+
+  /// 音乐 API 网关地址（asyncTask 族）。
+  Future<void> setMusicGenApiBaseUrl(String value) async {
+    state = state.copyWith(musicGenApiBaseUrl: value.trim());
+    await _persist();
+  }
+
+  /// API 生成成功计数（当月本地计数；跨月自动清零——账务透明不做对接）。
+  Future<void> recordApiGen(String modality) async {
+    final now = DateTime.now();
+    final month =
+        '${now.year.toString().padLeft(4, '0')}-${now.month.toString().padLeft(2, '0')}';
+    var counts = Map<String, int>.from(state.apiGenCounts);
+    if (state.apiGenMonth != month) {
+      counts = {};
+    }
+    counts[modality] = (counts[modality] ?? 0) + 1;
+    state = state.copyWith(apiGenCounts: counts, apiGenMonth: month);
+    await _persist();
+  }
+
+  // ---- 画廊策略（§11.4 收编）----
+
+  Future<void> setGalleryCleanupDays(int value) async {
+    state = state.copyWith(galleryCleanupDays: value.clamp(7, 3650));
+    await _persist();
+  }
+
+  Future<void> setGalleryDeleteConfirm(bool value) async {
+    state = state.copyWith(galleryDeleteConfirm: value);
+    await _persist();
+  }
+
+  Future<void> setGalleryReferenceHint(bool value) async {
+    state = state.copyWith(galleryReferenceHint: value);
+    await _persist();
+  }
+
+  Future<void> setVideoBgmFadeSec(int value) async {
+    state = state.copyWith(videoBgmFadeSec: value.clamp(0, 10));
+    await _persist();
+  }
+
+  /// 提问 chip 词库自沉淀（同词去重）。
+  Future<void> addPromptVocab(String id, String word) async {
+    final w = word.trim();
+    if (id.isEmpty || w.isEmpty) return;
+    final map = <String, List<String>>{};
+    for (final e in state.promptVocabAdditions.entries) {
+      map[e.key] = List<String>.from(e.value);
+    }
+    final list = map[id] ?? <String>[];
+    if (!list.contains(w) && list.length < 20) list.add(w);
+    map[id] = list;
+    state = state.copyWith(promptVocabAdditions: map);
+    await _persist();
+  }
+
+  Future<void> resetPromptVocab() async {
+    state = state.copyWith(promptVocabAdditions: const {});
+    await _persist();
+  }
+
+  // ---- 生成模型候选注册表（去写死；设置页「多模态设置」管理）----
+
+  Future<void> setModelRegistry(List<GenerationModelEntry> entries) async {
+    state = state.copyWith(generationModelRegistry: entries);
+    await _persist();
+  }
+
+  /// 把某模态某来源的默认档换成 modelId（rank 轮转：选中项 rank=0，
+  /// 原默认降为备选 1，其余顺延）。
+  Future<void> setRegistryDefault(
+      String modality, String source, String modelId) async {
+    final list = [...state.generationModelRegistry];
+    final idx = [
+      for (var i = 0; i < list.length; i++)
+        if (list[i].modality == modality &&
+            list[i].source == source &&
+            list[i].modelId == modelId)
+          i
+    ];
+    if (idx.isEmpty) return;
+    final picked = list[idx.first];
+    final siblings = list.asMap().entries.where((e) =>
+        e.value.modality == modality &&
+        e.value.source == source &&
+        e.key != idx.first);
+    var rank = 1;
+    for (final e in siblings.toList()
+      ..sort((a, b) => a.value.rank.compareTo(b.value.rank))) {
+      list[e.key] = e.value.copyWith(rank: rank++);
+    }
+    list[idx.first] = picked.copyWith(rank: 0);
+    state = state.copyWith(generationModelRegistry: list);
+    await _persist();
+  }
+
+  /// 新增/更新一条候选（按 modality+source+modelId 去重覆盖）。
+  Future<void> upsertRegistryEntry(GenerationModelEntry entry) async {
+    final list = [...state.generationModelRegistry];
+    final i = list.indexWhere((e) =>
+        e.modality == entry.modality &&
+        e.source == entry.source &&
+        e.modelId == entry.modelId);
+    if (i >= 0) {
+      list[i] = entry;
+    } else {
+      list.add(entry);
+    }
+    state = state.copyWith(generationModelRegistry: list);
+    await _persist();
+  }
+
+  Future<void> removeRegistryEntry(
+      String modality, String source, String modelId) async {
+    final list = state.generationModelRegistry
+        .where((e) =>
+            !(e.modality == modality &&
+                e.source == source &&
+                e.modelId == modelId))
+        .toList();
+    state = state.copyWith(generationModelRegistry: list);
     await _persist();
   }
 

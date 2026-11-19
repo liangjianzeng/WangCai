@@ -84,6 +84,7 @@ class InferenceService implements InferenceBackend {
     String? draftPath,
     List<String>? customArgs,
     String? engineId,
+    String? device, // 工坊设备族钉选只对桌面 OV 族有意义，JNI 无对应物忽略
   }) async {
     debugPrint('[InferenceService] Loading model from: $path '
         '(nCtx=$nCtx, gpuLayers=$gpuLayers'

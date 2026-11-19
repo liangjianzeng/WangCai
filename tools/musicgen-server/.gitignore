@@ -1,0 +1,7 @@
+.venv/
+vendor/
+models/
+.cache/
+*.log
+__pycache__/
+bin/

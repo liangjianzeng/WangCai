@@ -22,6 +22,7 @@ class _FakeSvc extends ImageGenService {
     String? negative,
     int? seed,
     int n = 1,
+    String source = 'chat',
   }) async {
     lastConfig = config;
     lastPrompt = prompt;
@@ -41,6 +42,7 @@ class _FailingSvc extends ImageGenService {
     String? negative,
     int? seed,
     int n = 1,
+    String source = 'chat',
   }) async {
     throw ImageGenException(
         ImageGenErrorKind.unauthorized, '鉴权失败（API key 错误或已吊销）');

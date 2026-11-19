@@ -1,0 +1,144 @@
+diff --git a/acestep/llm_inference.py b/acestep/llm_inference.py
+index 3690af5..9218ca1 100644
+--- a/acestep/llm_inference.py
++++ b/acestep/llm_inference.py
+@@ -4,6 +4,7 @@ Handles all LM-related operations including initialization and generation
+ """
+ import gc
+ import os
++import threading
+ import sys
+ import traceback
+ import time
+@@ -63,6 +64,11 @@ class LLMHandler:
+         self.device = "cpu"
+         self.dtype = torch.float32
+         self.offload_to_cpu = False
++        # [wangcai patch 2026-11-16] 序列化 _load_model_context 的上/下卡：
++        # 生曲 worker 线程与 format_input 请求线程共享单实例 LM，无锁时
++        # to(cuda) 半途被另一线程读到「首参已在卡」→ 混设备态 → forward
++        # "tensors on the same device cuda:0 and cpu"（带歌词扩写必炸根因）。
++        self._offload_lock = threading.RLock()
+         self.disable_tqdm = os.environ.get("ACESTEP_DISABLE_TQDM", "").lower() in ("1", "true", "yes") or not (hasattr(sys.stderr, 'isatty') and sys.stderr.isatty())
+ 
+         # HuggingFace Space persistent storage support
+@@ -2344,12 +2350,20 @@ class LLMHandler:
+         metadata, _ = self.parse_lm_output(output_text)
+ 
+         # Extract formatted lyrics section (everything after </think>)
+-        formatted_lyrics = self._extract_lyrics_from_output(output_text)
+-        if formatted_lyrics:
+-            metadata['lyrics'] = formatted_lyrics
++        # [wangcai patch 2026-11-16] 用户给了歌词就原文保留（官方 docstring 的
++        # 口径本就是 "Formatted lyrics (preserved from input)"）：1.7B LM 在
++        # 自由歌词段会产 tokenizer 残渣/复读塌缩行（实测「PPM，需求说快乐的」
++        # ×4、「dsite 情节」），覆盖用户词后采用即唱垃圾——「后面听不出唱什么」
++        # 的推手之一。LM 代写版仅用于用户未给词（含 [Instrumental]）场景。
++        user_provided = bool(
++            lyrics and lyrics.strip() and lyrics.strip() != "[Instrumental]"
++        )
++        if user_provided:
++            metadata['lyrics'] = lyrics
+         else:
++            formatted_lyrics = self._extract_lyrics_from_output(output_text)
+             # If no lyrics generated, keep original input
+-            metadata['lyrics'] = lyrics
++            metadata['lyrics'] = formatted_lyrics if formatted_lyrics else lyrics
+ 
+         logger.info(f"Format completed successfully. Generated {metadata} fields")
+         if constrained_decoding_debug:
+@@ -4115,44 +4129,59 @@ class LLMHandler:
+             yield
+             return
+ 
+-        # Reentrancy guard: if an outer context already loaded the model
+-        # to the target device, skip the inner load/offload to avoid
+-        # redundant CPU↔GPU transfers during batch processing.
+-        try:
+-            current_device = next(model.parameters()).device.type
+-        except StopIteration:
+-            current_device = None
++        # [wangcai patch 2026-11-16] 三处修复（16GB 单卡实测「带歌词 format_input
++        # 必炸 / tensors on the same device cuda:0 and cpu」根因）：
++        # ① 串行化：生曲 worker 与 format 请求线程并发进出本上下文时，旧实现
++        #    无锁——一方 to(cuda) 半途，另一方读到「首参在卡」就进 forward，
++        #    撞 cpu 权重即炸，且炸后混设备态残留（后续每次 format 必炸）。
++        # ② guard 全量判定：旧实现 next(model.parameters()) 只看首参。改为
++        #    parameters+buffers 全查，任一不在目标设备就整体搬——混设备态
++        #    自动自愈（torch .to 同设备为 no-op，代价可忽）。
++        # ③ 装载失败兜底：旧实现 model.to(device) 在 try 之前，16GB 卡显存
++        #    紧张时装载抛异常 → finally 不执行 → 模型永久半卡半内存。装载
++        #    失败就整体退回 cpu，宁可下次重搬。
+         target_device = str(self.device).split(":")[0]
+-        if current_device == target_device:
+-            yield
+-            return
++        with self._offload_lock:
++            need_load = any(
++                p.device.type != target_device for p in model.parameters()
++            ) or any(b.device.type != target_device for b in model.buffers())
+ 
+-        # Load to GPU
+-        logger.info(f"Loading LLM to {self.device}")
+-        start_time = time.time()
+-        if hasattr(model, "to"):
+-            model.to(self.device).to(self.dtype)
+-        load_time = time.time() - start_time
+-        logger.info(f"Loaded LLM to {self.device} in {load_time:.4f}s")
++            if need_load:
++                logger.info(f"Loading LLM to {self.device}")
++                start_time = time.time()
++                try:
++                    if hasattr(model, "to"):
++                        model.to(self.device).to(self.dtype)
++                except Exception:
++                    logger.exception(f"Failed to load LLM to {self.device}; rolling back to CPU")
++                    if hasattr(model, "to"):
++                        model.to("cpu")
++                    gc.collect()
++                    if torch.cuda.is_available():
++                        torch.cuda.empty_cache()
++                    raise
++                load_time = time.time() - start_time
++                logger.info(f"Loaded LLM to {self.device} in {load_time:.4f}s")
+ 
+-        try:
+-            yield
+-        finally:
+-            # Offload to CPU
+-            logger.info(f"Offloading LLM to CPU")
+-            start_time = time.time()
+-            if hasattr(model, "to"):
+-                model.to("cpu")
+-            # Clear accelerator cache after offloading
+-            gc.collect()
+-            if torch.cuda.is_available():
+-                torch.cuda.empty_cache()
+-            elif hasattr(torch, 'xpu') and torch.xpu.is_available():
+-                torch.xpu.empty_cache()
+-            elif hasattr(torch.backends, "mps") and torch.backends.mps.is_available() and hasattr(torch, "mps") and hasattr(torch.mps, "empty_cache"):
+-                torch.mps.empty_cache()
+-            offload_time = time.time() - start_time
+-            logger.info(f"Offloaded LLM to CPU in {offload_time:.4f}s")
++            try:
++                yield
++            finally:
++                if need_load:
++                    # Offload to CPU
++                    logger.info(f"Offloading LLM to CPU")
++                    start_time = time.time()
++                    if hasattr(model, "to"):
++                        model.to("cpu")
++                    # Clear accelerator cache after offloading
++                    gc.collect()
++                    if torch.cuda.is_available():
++                        torch.cuda.empty_cache()
++                    elif hasattr(torch, 'xpu') and torch.xpu.is_available():
++                        torch.xpu.empty_cache()
++                    elif hasattr(torch.backends, "mps") and torch.backends.mps.is_available() and hasattr(torch, "mps") and hasattr(torch.mps, "empty_cache"):
++                        torch.mps.empty_cache()
++                    offload_time = time.time() - start_time
++                    logger.info(f"Offloaded LLM to CPU in {offload_time:.4f}s")
+ 
+     def get_hf_model_for_scoring(self):
+         """

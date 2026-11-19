@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>汪柴 × ACE-Step 音乐生成整合方案</title>
+<style>
+:root { --accent:#e8853d; --accent-dark:#c96a26; --ink:#24292f; --muted:#6a737d;
+  --line:#e3e6ea; --bg:#f6f7f9; --card:#ffffff; --code-bg:#f2f4f7; }
+* { box-sizing:border-box; }
+html { scroll-behavior:smooth; }
+body { margin:0; background:var(--bg); color:var(--ink);
+  font:15px/1.75 -apple-system,"Segoe UI","Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif; }
+.wrap { max-width:1020px; margin:0 auto; padding:0 24px 64px; }
+header.hero { background:linear-gradient(135deg,#2b2520 0%,#4a3421 55%,#c96a26 100%);
+  color:#fff; padding:44px 24px 38px; margin-bottom:28px; }
+header.hero .wrap { padding-bottom:0; }
+.hero h1 { margin:0 0 10px; font-size:27px; letter-spacing:.5px; }
+.hero .sub { color:#f2d9c2; font-size:13.5px; line-height:1.9; max-width:900px; }
+.hero .badges { margin-top:14px; }
+.badge { display:inline-block; background:rgba(255,255,255,.14); border:1px solid rgba(255,255,255,.25);
+  border-radius:999px; padding:2px 12px; font-size:12.5px; margin-right:8px; color:#fff; }
+.badge.hl { background:#e8853d; border-color:#e8853d; }
+.badge.ok { background:#2e7d32; border-color:#2e7d32; }
+.card { background:#fff; border:1px solid #e3e6ea; border-radius:10px;
+  padding:30px 36px 40px; box-shadow:0 1px 3px rgba(0,0,0,.04); }
+nav.toc { background:#fbfaf8; border:1px solid #e3e6ea; border-left:4px solid #e8853d;
+  border-radius:8px; padding:16px 22px; margin:0 0 30px; font-size:13.5px; }
+nav.toc .toc-title { font-weight:700; margin-bottom:8px; color:#c96a26; }
+nav.toc ul { list-style:none; margin:0; padding-left:18px; }
+nav.toc ul.toc-top { padding-left:0; columns:2; column-gap:36px; }
+nav.toc li { margin:3px 0; break-inside:avoid; }
+nav.toc a { color:#57606a; text-decoration:none; }
+nav.toc a:hover { color:#c96a26; text-decoration:underline; }
+h2 { font-size:20px; margin:44px 0 14px; padding-bottom:8px;
+  border-bottom:2px solid #e3e6ea; scroll-margin-top:16px; }
+h2::before { content:""; display:inline-block; width:5px; height:18px; background:#e8853d;
+  border-radius:2px; margin-right:10px; transform:translateY(2px); }
+h3 { font-size:16.5px; margin:28px 0 10px; color:#1f2328; scroll-margin-top:16px; }
+p { margin:10px 0; }
+a { color:#c96a26; }
+a:hover { text-decoration:underline; }
+hr { border:none; border-top:1px solid #e3e6ea; margin:30px 0; }
+blockquote { margin:14px 0; padding:10px 18px; background:#fff8f2; color:#5b4a3a;
+  border-left:4px solid #e8853d; border-radius:0 6px 6px 0; font-size:14px; }
+blockquote p { margin:6px 0; }
+table { border-collapse:collapse; width:100%; margin:14px 0; font-size:13.8px; }
+th,td { border:1px solid #e3e6ea; padding:7px 11px; text-align:left; vertical-align:top; }
+th { background:#f2f4f7; font-weight:700; }
+tbody tr:nth-child(even) { background:#fafbfc; }
+code { background:#f2f4f7; border-radius:4px; padding:1.5px 6px;
+  font:12.8px/1.6 Consolas,"JetBrains Mono","Cascadia Mono",monospace; }
+.codehilite { background:#f8f9fb; border:1px solid #e3e6ea; border-radius:8px;
+  padding:13px 16px; overflow-x:auto; margin:14px 0; }
+.codehilite pre { margin:0; }
+.codehilite code { background:none; padding:0; font-size:12.8px; }
+ul,ol { padding-left:26px; }
+li { margin:5px 0; }
+footer.doc-footer { text-align:center; color:#6a737d; font-size:12.5px; margin-top:36px; }
+@media print { body { background:#fff; } .card { border:none; box-shadow:none; padding:0; }
+  nav.toc { display:none; } }
+pre { line-height: 125%; }
+td.linenos .normal { color: #666666; background-color: transparent; padding-left: 5px; padding-right: 5px; }
+span.linenos { color: #666666; background-color: transparent; padding-left: 5px; padding-right: 5px; }
+td.linenos .special { color: #000000; background-color: #ffffc0; padding-left: 5px; padding-right: 5px; }
+span.linenos.special { color: #000000; background-color: #ffffc0; padding-left: 5px; padding-right: 5px; }
+.codehilite .hll { background-color: #ffffcc }
+.codehilite { background: #f0f0f0; }
+.codehilite .c { color: #60A0B0; font-style: italic } /* Comment */
+.codehilite .err { border: 1px solid #F00 } /* Error */
+.codehilite .k { color: #007020; font-weight: bold } /* Keyword */
+.codehilite .o { color: #666 } /* Operator */
+.codehilite .ch { color: #60A0B0; font-style: italic } /* Comment.Hashbang */
+.codehilite .cm { color: #60A0B0; font-style: italic } /* Comment.Multiline */
+.codehilite .cp { color: #007020 } /* Comment.Preproc */
+.codehilite .cpf { color: #60A0B0; font-style: italic } /* Comment.PreprocFile */
+.codehilite .c1 { color: #60A0B0; font-style: italic } /* Comment.Single */
+.codehilite .cs { color: #60A0B0; background-color: #FFF0F0 } /* Comment.Special */
+.codehilite .gd { color: #A00000 } /* Generic.Deleted */
+.codehilite .ge { font-style: italic } /* Generic.Emph */
+.codehilite .ges { font-weight: bold; font-style: italic } /* Generic.EmphStrong */
+.codehilite .gr { color: #F00 } /* Generic.Error */
+.codehilite .gh { color: #000080; font-weight: bold } /* Generic.Heading */
+.codehilite .gi { color: #00A000 } /* Generic.Inserted */
+.codehilite .go { color: #888 } /* Generic.Output */
+.codehilite .gp { color: #C65D09; font-weight: bold } /* Generic.Prompt */
+.codehilite .gs { font-weight: bold } /* Generic.Strong */
+.codehilite .gu { color: #800080; font-weight: bold } /* Generic.Subheading */
+.codehilite .gt { color: #04D } /* Generic.Traceback */
+.codehilite .kc { color: #007020; font-weight: bold } /* Keyword.Constant */
+.codehilite .kd { color: #007020; font-weight: bold } /* Keyword.Declaration */
+.codehilite .kn { color: #007020; font-weight: bold } /* Keyword.Namespace */
+.codehilite .kp { color: #007020 } /* Keyword.Pseudo */
+.codehilite .kr { color: #007020; font-weight: bold } /* Keyword.Reserved */
+.codehilite .kt { color: #902000 } /* Keyword.Type */
+.codehilite .m { color: #40A070 } /* Literal.Number */
+.codehilite .s { color: #4070A0 } /* Literal.String */
+.codehilite .na { color: #4070A0 } /* Name.Attribute */
+.codehilite .nb { color: #007020 } /* Name.Builtin */
+.codehilite .nc { color: #0E84B5; font-weight: bold } /* Name.Class */
+.codehilite .no { color: #60ADD5 } /* Name.Constant */
+.codehilite .nd { color: #555; font-weight: bold } /* Name.Decorator */
+.codehilite .ni { color: #D55537; font-weight: bold } /* Name.Entity */
+.codehilite .ne { color: #007020 } /* Name.Exception */
+.codehilite .nf { color: #06287E } /* Name.Function */
+.codehilite .nl { color: #002070; font-weight: bold } /* Name.Label */
+.codehilite .nn { color: #0E84B5; font-weight: bold } /* Name.Namespace */
+.codehilite .nt { color: #062873; font-weight: bold } /* Name.Tag */
+.codehilite .nv { color: #BB60D5 } /* Name.Variable */
+.codehilite .ow { color: #007020; font-weight: bold } /* Operator.Word */
+.codehilite .w { color: #BBB } /* Text.Whitespace */
+.codehilite .mb { color: #40A070 } /* Literal.Number.Bin */
+.codehilite .mf { color: #40A070 } /* Literal.Number.Float */
+.codehilite .mh { color: #40A070 } /* Literal.Number.Hex */
+.codehilite .mi { color: #40A070 } /* Literal.Number.Integer */
+.codehilite .mo { color: #40A070 } /* Literal.Number.Oct */
+.codehilite .sa { color: #4070A0 } /* Literal.String.Affix */
+.codehilite .sb { color: #4070A0 } /* Literal.String.Backtick */
+.codehilite .sc { color: #4070A0 } /* Literal.String.Char */
+.codehilite .dl { color: #4070A0 } /* Literal.String.Delimiter */
+.codehilite .sd { color: #4070A0; font-style: italic } /* Literal.String.Doc */
+.codehilite .s2 { color: #4070A0 } /* Literal.String.Double */
+.codehilite .se { color: #4070A0; font-weight: bold } /* Literal.String.Escape */
+.codehilite .sh { color: #4070A0 } /* Literal.String.Heredoc */
+.codehilite .si { color: #70A0D0; font-style: italic } /* Literal.String.Interpol */
+.codehilite .sx { color: #C65D09 } /* Literal.String.Other */
+.codehilite .sr { color: #235388 } /* Literal.String.Regex */
+.codehilite .s1 { color: #4070A0 } /* Literal.String.Single */
+.codehilite .ss { color: #517918 } /* Literal.String.Symbol */
+.codehilite .bp { color: #007020 } /* Name.Builtin.Pseudo */
+.codehilite .fm { color: #06287E } /* Name.Function.Magic */
+.codehilite .vc { color: #BB60D5 } /* Name.Variable.Class */
+.codehilite .vg { color: #BB60D5 } /* Name.Variable.Global */
+.codehilite .vi { color: #BB60D5 } /* Name.Variable.Instance */
+.codehilite .vm { color: #BB60D5 } /* Name.Variable.Magic */
+.codehilite .il { color: #40A070 } /* Literal.Number.Integer.Long */</style>
+</head>
+<body>
+<header class="hero"><div class="wrap">
+  <h1>prompt-expansion-plan</h1>
+  <div class="sub"></div>
+  <div class="badges"><span class="badge hl">v1.0 草案</span></div>
+</div></header>
+<div class="wrap">
+<nav class="toc"><div class="toc-title">目录</div><ul class="toc-top"><li><a href="#0">§0 一页纸决策</a></li><li><a href="#1-2026-11-17">§1 现状盘点（2026-11-17 实查）</a><ul><li><a href="#11">1.1 扩写现状</a></li><li><a href="#12-v2">1.2 模型写死点位清单（v2 要消灭的）</a></li><li><a href="#13-http">1.3 可复用通道（全部已存在，不造新 HTTP 栈）</a></li></ul></li><li><a href="#2">§2 业界成熟方案调研</a></li><li><a href="#3">§3 模型来源与选择策略（去写死）</a><ul><li><a href="#31-rewritersource">3.1 RewriterSource 四源（扩写用）</a></li><li><a href="#32-generationmodelregistry">3.2 GenerationModelRegistry（生成用，数据驱动）</a></li></ul></li><li><a href="#4-v1-3233">§4 通道模板 + 提问框架（v1 §3.2/3.3 全保留，两处更新）</a></li><li><a href="#5">§5 素材输入链条（音乐/图像 → 视频，画廊为枢纽）</a><ul><li><a href="#51">5.1 三条链</a></li><li><a href="#52-lineage">5.2 lineage（画廊可溯源）</a></li><li><a href="#53-16gb">5.3 时长账（16GB 现实）</a></li></ul></li><li><a href="#6-api-api">§6 API 直驱三场景（生成本身走 API，不只扩写）</a><ul><li><a href="#61">6.1 双通道对称</a></li><li><a href="#62">6.2 与扩写来源的关系</a></li></ul></li><li><a href="#7-tab">§7 多模态设置集中化（工坊「多模态设置」tab）</a></li><li><a href="#8-v1-4">§8 输出校验层（同 v1 §4，全部机器强制）</a></li><li><a href="#9-v2">§9 实施分期（v2 全景）</a></li><li><a href="#10">§10 测试与风险</a></li><li><a href="#11-2026-11-17">§11 决策记录（2026-11-17「按你推荐搞」全部关闭）</a></li></ul></nav>
+<div class="card">
+<h1 id="v2-api-prompt-expansion-plan"><a class="toclink" href="#v2-api-prompt-expansion-plan">提示词扩写统一方案 v2 —— 模型来源可选 + 提问确认框架 + 素材输入链条 + API 直驱（prompt-expansion-plan）</a></h1>
+<blockquote>
+<p>状态：<strong>提案 v2.1（开放问题已全部收口，待开工放行）</strong>，2026-11-17。
+v2.1：§11 四项开放问题按推荐裁决（详见 §11 决策记录）。
+v1 命题：扩写模型三模态可选（已加载 LLM 复用 / 本地 NPU / API），
+多轮提问确认框架，业界成熟方案调研。
+<strong>v2 增补（用户同日）</strong>：①提问默认 auto；②localNpu 页签内一键加载、
+「是否默认加载」可设置、无 NPU 能力整个档位忽略；③视频 auto 链落 :8899；
+④工坊多模态配置<strong>收敛到「多模态设置」集中管理</strong>；⑤<strong>素材输入链条</strong>——
+音乐/图像资产复用到视频（一首歌出 MV、当 BGM、图生视频用刚生成的图）；
+⑥<strong>模型全链去写死</strong>：每个方案默认 + 两个主流高效备选；⑦<strong>API 模式
+直接驱动三场景</strong>（不只扩写，生成本身也能走 API 网关）。</p>
+</blockquote>
+<hr />
+<h2 id="0"><a class="toclink" href="#0">§0 一页纸决策</a></h2>
+<ol>
+<li><strong>扩写来源四源</strong>：<code>serverNative</code>（音乐 5Hz LM）→ <code>loadedLlm</code>（:8899 TE
+   chat / 本地引擎已加载模型）→ <code>localNpu</code>（本地引擎；未加载页签内一键加载；
+   无 NPU 能力整档隐藏）→ <code>api</code>。<strong>优先级 = 默认链，页签内可钉</strong>；视频 auto
+   落 <code>loadedLlm(:8899)</code>。</li>
+<li><strong>按通道扩写</strong>：音乐 caption/歌词/元数据、图像 画面+负面、视频 场景/运动/
+   运镜——每通道 <code>preserve</code> 纪律（用户给过的逐字保留），机器校验强制。</li>
+<li><strong>提问框架 ClarifyLoop</strong>：缺口检测→≤2 问→草稿→统一确认卡→采用；
+   <strong>默认 auto</strong>（缺口才问），off/always 可配，任何环节可「直接出」，
+   永不阻塞。</li>
+<li><strong>模型去写死</strong>：新增 <code>GenerationModelRegistry</code>（settings 数据，非代码常量）；
+   每个「模态 × 来源方案」= 默认模型 + <strong>两个主流高效备选</strong>；本地模型清单
+   服务端 <code>GET /v1/models</code> 拉取，app 不再持有任何模型名分支。</li>
+<li><strong>API 直驱三场景</strong>：图像/音乐/视频统一「本地壳 ↔ API 网关」双通道；
+   adapter 三族（openai 同步 / 异步 task / 壳私有）；生图/生曲占卡错峰期，
+   API 档是合法出口（互斥预警的泄压阀）。</li>
+<li><strong>多模态设置 tab</strong>：工坊内集中管理三服务地址/开关/模型/扩写/提问/
+   素材链策略；设置页原三 section 收敛为「前往工坊设置」深链卡。</li>
+<li><strong>素材输入链条</strong>：画廊（文件系统真源）为枢纽——图像资产 → i2v 首帧、
+   音乐资产 → BGM（视频壳 ffmpeg mux）/ MV（分镜×片段 concat+mux）、
+   片段/封面回链母资产（lineage 写 sidecar，画廊可溯源）。</li>
+</ol>
+<hr />
+<h2 id="1-2026-11-17"><a class="toclink" href="#1-2026-11-17">§1 现状盘点（2026-11-17 实查）</a></h2>
+<h3 id="11"><a class="toclink" href="#11">1.1 扩写现状</a></h3>
+<table>
+<thead>
+<tr>
+<th>模态</th>
+<th>现状</th>
+<th>模型来源</th>
+<th>确认流</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>图像</td>
+<td><code>ImagePromptRewriter</code> → <code>OpenAiService.chatCompletionOnce</code>（30s 非流，异常折叠原文直通）</td>
+<td>:8899 壳 TE chat；<code>imageGenRewriteModelId</code> 可选 apiModels 档（半可配）</td>
+<td>✅ 确认卡 + 对原文重扩</td>
+</tr>
+<tr>
+<td>音乐</td>
+<td><code>MusicGenService.format()</code> → :8900 <code>/format_input</code>（5Hz LM：caption+歌词+元数据）</td>
+<td><strong>只有服务端 5Hz LM</strong></td>
+<td>✅ 确认卡 + <code>_ExpansionCard</code> + 密度预警</td>
+</tr>
+<tr>
+<td>视频</td>
+<td><strong>无扩写</strong>（原话直进 release）</td>
+<td>——</td>
+<td>❌</td>
+</tr>
+</tbody>
+</table>
+<h3 id="12-v2"><a class="toclink" href="#12-v2">1.2 模型写死点位清单（v2 要消灭的）</a></h3>
+<table>
+<thead>
+<tr>
+<th>点位</th>
+<th>现状</th>
+<th>收敛方向</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>music_gen_service.dart</code> <code>kMusicGenDefaultModel='acestep-v15-xl-turbo'</code> + <code>'model'</code> 字段</td>
+<td>app 常量 + 空串走服务端缺省</td>
+<td>Registry 默认+备选；壳 <code>/v1/models</code> 拉取校验</td>
+</tr>
+<tr>
+<td><code>video_gen_service.dart</code> <code>kVideoGenDefaultModel='ltx-video-2b'</code>、<code>kVideoGenModels=['ltx-video-2b','wan-i2v-1.3b']</code></td>
+<td><strong>app 写死清单</strong>（壳 MODEL_CHOICES 演进即脱节）</td>
+<td>壳拉取 + Registry 候选（含 <code>api:</code> 前缀档）</td>
+</tr>
+<tr>
+<td><code>image_gen_service.dart</code> 生图模型名（=服务端扫描目录注册名）</td>
+<td>手填字符串</td>
+<td>Registry + <code>/v1/models</code> 下拉</td>
+</tr>
+<tr>
+<td>扩写模型：音乐无选择、图像半可配、视频无</td>
+<td>三模态三套逻辑</td>
+<td>§3 统一四源 × Registry</td>
+</tr>
+</tbody>
+</table>
+<h3 id="13-http"><a class="toclink" href="#13-http">1.3 可复用通道（全部已存在，不造新 HTTP 栈）</a></h3>
+<ul>
+<li><code>OpenAiService.chatCompletionOnce</code>（OpenAI 兼容非流式单发）。</li>
+<li><code>InferenceBackend</code>（Android JNI llama.cpp / Windows LocalServerInference）：
+  <code>isModelLoaded()</code>、未加载即抛（快速失败）、<code>completionWithMessages</code>。</li>
+<li>:8899 <code>/v1/chat/completions</code>（TE 常驻 = 已加载 LLM，16GB 实测 2.0s/80tok）。</li>
+<li>:8900 <code>/format_input</code>（5Hz LM 原生口径）。</li>
+<li><strong>视频壳已支持 <code>image_path</code></strong>（<code>server.py:281</code> i2v 校验，同机本地路径直用——
+  素材链条 i2v 复用<strong>零壳改动</strong>）；ffmpeg 定位三档已在壳内（PATH→
+  imageio-ffmpeg→占位）——BGM/MV 的 mux 有现成执行体。</li>
+<li>视频壳网关模式 <code>api_gateway.py</code> + <code>videogen-gateway</code> key（API 直驱的视频
+  先例，抽象推广到图/音）。</li>
+</ul>
+<hr />
+<h2 id="2"><a class="toclink" href="#2">§2 业界成熟方案调研</a></h2>
+<table>
+<thead>
+<tr>
+<th>产品/机制</th>
+<th>做法</th>
+<th>吸收</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Suno/Udio</td>
+<td>歌词与风格分离双栏；[Verse]/[Chorus] 结构标记</td>
+<td>音乐三通道 + 歌词保守纪律</td>
+</tr>
+<tr>
+<td>Midjourney /describe &amp; prompt suggest</td>
+<td>多候选并行供选</td>
+<td>「出两版选 1」档位；重扩=对原文重生成</td>
+</tr>
+<tr>
+<td>Krea/Firefly Enhance + locks</td>
+<td>一键增强 + 锁定字段只扩其余</td>
+<td>通道级 <code>preserve</code> 形式化</td>
+</tr>
+<tr>
+<td>可灵/即梦 智能改写 + <strong>音乐 MV 模式</strong></td>
+<td>i2v 不改主体；<strong>上传音乐 → 分镜生成 → 成片</strong></td>
+<td>§5 MV 管线原型参照（分镜×片段×拼接）</td>
+</tr>
+<tr>
+<td>Perplexity/Notion AI 追问；CLAM 系澄清研究</td>
+<td>预算内少而准、可跳过、增益&gt;成本才问</td>
+<td>ClarifyLoop 判据；<strong>默认 auto</strong></td>
+</tr>
+<tr>
+<td>Cursor plan-confirm</td>
+<td>草稿→编辑→确认→执行</td>
+<td>三模态统一 <code>PromptDraftCard</code></td>
+</tr>
+<tr>
+<td>Suno Studio / 一帧秒创 / Kapwing auto-MV</td>
+<td>音乐驱动的整歌视频=分段生成+时间轴组装</td>
+<td>§5 MV 分期（先手动分镜后自动）</td>
+</tr>
+<tr>
+<td>fal/302/硅基流动 类聚合网关</td>
+<td>一个 key 多模型下拉、成本透明</td>
+<td>§6 API 直驱 + Registry 候选的成本标注</td>
+</tr>
+</tbody>
+</table>
+<p><strong>共识</strong>：草稿非终审／用户输入默认逐字保留／问少准可跳／来源与模型多样性是
+刚需（增强模型、生成模型都给下拉+默认+备选，从不写死）。</p>
+<hr />
+<h2 id="3"><a class="toclink" href="#3">§3 模型来源与选择策略（去写死）</a></h2>
+<h3 id="31-rewritersource"><a class="toclink" href="#31-rewritersource">3.1 <code>RewriterSource</code> 四源（扩写用）</a></h3>
+<table>
+<thead>
+<tr>
+<th>kind</th>
+<th>通道</th>
+<th>available 判据</th>
+<th>备注</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>serverNative</code></td>
+<td>:8900 /format_input</td>
+<td>health <code>llm_initialized</code></td>
+<td>音乐原生口径与元数据兜底</td>
+</tr>
+<tr>
+<td><code>loadedLlm</code></td>
+<td>:8899 TE chat；或本地引擎已加载模型</td>
+<td>引擎 health ready / <code>isModelLoaded()</code></td>
+<td>零加载成本复用</td>
+</tr>
+<tr>
+<td><code>localNpu</code></td>
+<td><code>InferenceBackend.completionWithMessages</code> 非流封装</td>
+<td>引擎注册表有 NPU 后端能力 <strong>且</strong> 已加载</td>
+<td><strong>无 NPU 能力：整档隐藏</strong>（非置灰）；未加载：页签内「一键加载」（复用 model_provider load 链，带进度）；「是否默认加载」设置项（<code>localNpuAutoLoad: ask|workshopOpen|never</code>，默认 ask=页签手点）</td>
+</tr>
+<tr>
+<td><code>api</code></td>
+<td><code>chatCompletionOnce(ApiModelConfig)</code></td>
+<td>apiModels 有已配置档</td>
+<td>质量上限；耗配额</td>
+</tr>
+</tbody>
+</table>
+<p>默认链（=用户拍板序）：音乐 <code>serverNative &gt; loadedLlm &gt; localNpu &gt; api</code>；
+图像/视频 <code>loadedLlm(:8899) &gt; localNpu &gt; api</code>。钉选不可用只提示不自动降级；
+auto 实际用源在草稿卡如实标注。</p>
+<h3 id="32-generationmodelregistry"><a class="toclink" href="#32-generationmodelregistry">3.2 <code>GenerationModelRegistry</code>（生成用，数据驱动）</a></h3>
+<div class="codehilite"><pre><span></span><code>class GenerationModelEntry {          // settings JSON 持久化（key 不在此）
+  final String modality;              // music | image | video
+  final String source;                // localShell | api
+  final String modelId;               // 壳 /v1/models 注册名 或 网关模型名
+  final String label;                 // 展示名
+  final Map&lt;String, dynamic&gt; caps;    // {durationMax, i2v, bgm, t2v, size…}
+  final bool preferred;               // 默认 / 备选1 / 备选2
+}
+</code></pre></div>
+
+<ul>
+<li><strong>每模态每来源 = 1 默认 + 2 备选</strong>（示例候选，均可在「多模态设置」更换，
+  非代码常量——下列仅为出厂预置模板）：</li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>模态</th>
+<th>本地壳（默认/备选×2）</th>
+<th>API 网关（默认/备选×2）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>音乐</td>
+<td>acestep-v15-xl-turbo（现）/ acestep-v15-turbo（2B 速度档，壳已支持）/ acestep-v15-xl-base（可控档）</td>
+<td>MiniMax Music 系 / Mureka 系 / 腾讯混音·HunyuanMusic 系（异步 task 族代表，网关可换）</td>
+</tr>
+<tr>
+<td>图像</td>
+<td>Qwen-Image（现）/ Qwen-Image-Lightning（4 步蒸馏，错峰提速）/ FLUX.1-schnell 量化（风格差异档）</td>
+<td>Seedream 系（中文语义/性价比）/ GPT-image 系（指令遵循）/ Flux-kontext 系（编辑链）</td>
+</tr>
+<tr>
+<td>视频</td>
+<td>ltx-video-2b（现）/ wan2.2-ti2v-5B 量化（16G 边缘档，壳加白才显）/ wan-i2v-1.3b（i2v 轻量）</td>
+<td>可灵 Kling 系（i2v 强）/ Seedance 系（性价比）/ Veo fast 系</td>
+</tr>
+</tbody>
+</table>
+<ul>
+<li>本地模型<strong>以壳 <code>/v1/models</code> 实列为准</strong>：Registry 候选在壳内不存在 → 置灰
+  标「壳未装载该模型」；壳新增模型 → 下拉「其他…」可选注册表外实列。</li>
+<li>API 候选走各模态 gateway 配置（§6），模型列表可从网关 <code>GET /v1/models</code>
+  拉取或手填；<strong>候选只影响下拉默认序，不限制输入</strong>。</li>
+<li>扩写 LLM 候选同理：<code>loadedLlm</code>(:8899 chat)/<code>localNpu</code>（本地库主流高效档，
+  例 Qwen3-4B-Instruct / Phi-4-mini 级，实际随本地模型库动态列）/
+  <code>api</code>（apiModels 现档 + 推荐 2 个便宜快档，如 DeepSeek chat / GLM-Air 级，
+  用户可换）。</li>
+</ul>
+<hr />
+<h2 id="4-v1-3233"><a class="toclink" href="#4-v1-3233">§4 通道模板 + 提问框架（v1 §3.2/3.3 全保留，两处更新）</a></h2>
+<ul>
+<li>通道矩阵与 <code>preserve</code> 纪律、i2v 主体不扩、歌词「有则逐字保、空则按目标
+  时长代写带结构标记」——同 v1。</li>
+<li><strong>提问模式默认 <code>auto</code></strong>（用户拍板）；off/always 可配，三模态独立。</li>
+<li><code>PromptSession</code>/防滚雪球/工坊内嵌问答条 + 聊天追问气泡双轨——同 v1。</li>
+<li>新增：提问 chip 候选词库按模态 × 通道本地沉淀（常用曲风/风格/运镜词），
+  随「多模态设置」tab 提供「重置词库」。</li>
+</ul>
+<hr />
+<h2 id="5"><a class="toclink" href="#5">§5 素材输入链条（音乐/图像 → 视频，画廊为枢纽）</a></h2>
+<p><strong>原则</strong>：文件系统真源（<code>asset_store</code> 三模态目录）+ sidecar 即资产总线——
+跨模态复用 = 路径引用 + lineage 回写，不建库表。</p>
+<h3 id="51"><a class="toclink" href="#51">5.1 三条链</a></h3>
+<table>
+<thead>
+<tr>
+<th>链</th>
+<th>交互</th>
+<th>技术路径</th>
+<th>壳改动</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>图像 → i2v 首帧</strong></td>
+<td>图像卡片「用作视频首帧」→ 预填视频页签 i2v（图预览+切页签）；视频页签 i2v 帧位加「从画廊选」按钮 → AssetPickerDialog（image 过滤，含缩略图/时间/参数摘要）</td>
+<td>已有 <code>image_path</code> 直用（同机路径，server.py:281 已校验）</td>
+<td><strong>零</strong></td>
+</tr>
+<tr>
+<td><strong>音乐 → BGM</strong></td>
+<td>音乐卡片「用作视频配乐」→ 视频草稿附 bgm 资产（曲目名+时长徽标）；或视频页签「配乐」位从画廊选</td>
+<td>视频壳 <code>release_task</code> +<code>bgm_path</code>：生成完成后壳内 ffmpeg <code>-shortest</code> mux（视频轨+音频轨；时长以视频为准，音乐淡出）；成片 sidecar 记 <code>bgm</code> 路径</td>
+<td>壳 patch（小）：参数+<code>_mux_bgm()</code>，ffmpeg 已有三档定位</td>
+</tr>
+<tr>
+<td><strong>音乐 → MV</strong></td>
+<td>音乐卡片「生成 MV」→ <strong>MV 向导</strong>：选视觉风格（可扩写）/分镜数（按时长自动建议：60s≈6~10 段）/每段可编辑分镜提示词（LLM 按歌词段落自动出 shot list，可换源重扩）→ 批量 i2v（首帧可选图像资产/由图像模态现生成）或 t2v → 壳端 concat+mux 原乐 → 成片</td>
+<td>新壳端点 <code>/assemble</code> <code>{clip_paths[], bgm_path?, transition?}</code>：ffmpeg concat + mux；app 排队多 release_task（复用互斥/错峰账）</td>
+<td>壳 patch（中）：<code>/assemble</code></td>
+</tr>
+</tbody>
+</table>
+<h3 id="52-lineage"><a class="toclink" href="#52-lineage">5.2 lineage（画廊可溯源）</a></h3>
+<ul>
+<li>视频 sidecar 新增 <code>parents: [{path, role: firstFrame|bgm|sourceMusic|clip}]</code>；
+  图像 sidecar 可记 <code>usedIn: [视频路径]</code>（反向懒算，点开卡片现算即可）。</li>
+<li>画廊视频卡片显示链条徽标（🎵配乐 / 🖼首帧 / 🎬源自《歌名》）→ 点击跳源资产；
+  删除资产时提示「被 N 个成片引用（不影响已生成文件）」。</li>
+<li>「在工坊打开」回放把 parents 一并回填（MV 复跑同配方）。</li>
+</ul>
+<h3 id="53-16gb"><a class="toclink" href="#53-16gb">5.3 时长账（16GB 现实）</a></h3>
+<ul>
+<li>LTX 2B 单片段实测 5s@832x480 ≈ 114s wall → MV 60s≈12 段 ≈ 23 分钟墙钟
+  （错峰纪律 + 进度流式回显聊天占位消息，复用扩写在飞纪律）。</li>
+<li>向导默认「精选段」（4~6 段 × 5~8s ≈ 30~45s MV，音乐淡入淡出）而非整歌；
+  整歌 MV 明示耗时预估再确认（§11.2 已拍板为此默认）。</li>
+</ul>
+<hr />
+<h2 id="6-api-api"><a class="toclink" href="#6-api-api">§6 API 直驱三场景（生成本身走 API，不只扩写）</a></h2>
+<h3 id="61"><a class="toclink" href="#61">6.1 双通道对称</a></h3>
+<div class="codehilite"><pre><span></span><code>生成请求 → RouteDecider { localShell | api | auto }
+  localShell：现链路（:8899 / :8900 / :8901），吃显存、免费、排队互斥
+  api：网关直发，不吃显存、耗配额、错峰泄压阀
+  auto（默认）：本地引擎 ready → localShell；不可用/占卡中且 API 已配置 → api（草稿卡如实标注）
+</code></pre></div>
+
+<ul>
+<li><strong>adapter 三族</strong>（按 provider 协议族注册，非按模型名）：
+  <code>openaiSync</code>（<code>/v1/images/generations</code> b64 族，dall-e/gpt-image 兼容）、
+  <code>asyncTask</code>（提交→轮询族：MiniMax Music/Mureka/Seedance/可灵类，
+  形状与壳 release_task/query_result 同构，<strong>app 轮询基建直接复用</strong>）、
+  <code>shellPrivate</code>（现壳契约）。</li>
+<li>视频先例泛化：<code>api_gateway.py</code> + <code>videogen-gateway</code> 的模式复制到
+  <code>imagegen-gateway</code>、<code>musicgen-gateway</code>（key 只进 SecureApiKeyStore，
+  id 命名同款惯例）。</li>
+<li>结果统一落画廊（同源目录约定 + sidecar 记 <code>source: api:&lt;model&gt;</code>）——
+  本地/API 产物同画廊同回放同素材链（BGM 用 API 生的图/曲同样成立）。</li>
+<li>计费透明：Registry 候选带 costHint（文案级，如「≈¥0.2/图」「按秒计费」），
+  设置 tab 显示当月 API 生成计数（本地计数即可，不做账务对接）。</li>
+<li><strong>档位级 <code>apiOnly</code> 路由</strong>（§11.1 已拍板）：本地做不了的档位（1080p、长视频、
+  部分风格档）在 Registry <code>caps.apiOnly=true</code>，恒走网关且明码 costHint——
+  auto 之下的例外通道，避免本地空跑一轮失败降级。</li>
+</ul>
+<h3 id="62"><a class="toclink" href="#62">6.2 与扩写来源的关系</a></h3>
+<p>扩写来源（§3.1）与生成路由（§6.1）正交：允许「扩写走本地 TE（免费）+
+成片走 API（错峰）」这类组合；两条链路的实际用源都在草稿卡/成片 sidecar
+留痕。</p>
+<hr />
+<h2 id="7-tab"><a class="toclink" href="#7-tab">§7 多模态设置集中化（工坊「多模态设置」tab）</a></h2>
+<p><strong>动线拍板</strong>：三服务的<em>生成侧</em>配置归创作工坊（工坊是消费现场）；聊天模型
+与密钥体系留在设置页。</p>
+<ul>
+<li>工坊壳新增第四入口：AppBar ⚙️ →「多模态设置」页（不做第四 Tab，避免
+  与三创作页签抢位；进入=全屏页，返回回原页签）。</li>
+<li>迁入（从 <code>settings_screen.dart</code> 三 section：MusicGenSection/ImageGen
+  Section/VideoGenSection，5782-5786 挂载点）：三服务地址/开关/模型下拉
+  （换 Registry 下拉）/<strong>RouteDecider 三态</strong>/扩写来源+模型（§3.1）/提问模式
+  （§4）/localNpu 自动加载策略（§3.1）/BGM·MV 策略默认值（淡出时长等）/
+  <strong>画廊策略</strong>（§11.4 已拍板收编：清理建议阈值、删除确认粒度、引用提示开关
+  ——画廊页本体不再挂设置项，保持纯展示+操作）。</li>
+<li>留在设置页：API 接入（聊天 apiModels）、密钥管理（SecureApiKeyStore 面）、
+  「设置 → API 接入」原三 section 位置换成<strong>一张深链卡</strong>（状态摘要三行 +
+  「去工坊设置」——首启引导/帮助文案同步）。</li>
+<li><strong>字段存储不动</strong>（InferenceSettings 原地，fromJson 兼容），只动 UI 归属——
+  零迁移风险；旧深链（设置→音乐生成）经路由重定向。</li>
+<li>EngineBar 保留（生成现场的健康指示），与设置页互为跳转。</li>
+</ul>
+<hr />
+<h2 id="8-v1-4"><a class="toclink" href="#8-v1-4">§8 输出校验层（同 v1 §4，全部机器强制）</a></h2>
+<p>歌词逐字保真 diff=0／元数据齐备否则 format 兜底校准／代写歌词密度
+≥duration×0.6（一次补词重扩上限）／JSON schema 判废降级链／长度护栏。
+新增：<strong>BGM 时长差告警</strong>（配乐 vs 片段 ±30% 黄条提示，可照常执行）。</p>
+<hr />
+<h2 id="9-v2"><a class="toclink" href="#9-v2">§9 实施分期（v2 全景）</a></h2>
+<table>
+<thead>
+<tr>
+<th>期</th>
+<th>内容</th>
+<th>验收</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>P0 来源+去写死</strong>（3~4d）</td>
+<td>RewriterSource 四源+探测+页签来源 chip（含一键加载）；GenerationModelRegistry + 三壳 <code>/v1/models</code> 拉取；三模态模型下拉去常量；多模态设置页壳 + 设置页深链卡</td>
+<td>每模态钉源出草稿；无 NPU 机型 localNpu 隐藏；候选默认+2 备选生效；壳未装载模型置灰有因</td>
+</tr>
+<tr>
+<td><strong>P1 提问+确认卡</strong>（3d）</td>
+<td>PromptSession+ClarifyLoop（默认 auto）+统一 PromptDraftCard</td>
+<td>「写首生日歌」→2 问→草稿→改词→采用出曲；off 档与今日零差异</td>
+</tr>
+<tr>
+<td><strong>P2 素材链+API 直驱</strong>（4~5d，含壳 patch）</td>
+<td>AssetPickerDialog+三链（i2v 零改/BGM 壳 patch/MV 向导+<code>/assemble</code>）；RouteDecider+adapter 三族+两新 gateway key；lineage 徽标</td>
+<td>一首歌→MV 成片带乐；刚生成的图→i2v；占卡时 auto 落 API 且 sidecar 留痕</td>
+</tr>
+<tr>
+<td><strong>P3 增强</strong>（2~3d）</td>
+<td>出两版选 1；风格词库沉淀；当月 API 计数；MV 自动分镜精修（LLM shot list 换源）</td>
+<td>i2v 主体 diff=0 回归；回放还原扩写+链条现场</td>
+</tr>
+</tbody>
+</table>
+<h2 id="10"><a class="toclink" href="#10">§10 测试与风险</a></h2>
+<p><strong>测试</strong>：source×可用性矩阵；Registry（壳缺模型置灰/增列可选）；preserve
+机器校验（坏模型桩覆盖歌词/主体词）；ClarifyLoop 状态机；adapter 三族契约
+（fake 网关）；RouteDecider auto 决策表；BGM/<code>/assemble</code> 壳 smoke（真机
+ffmpeg）；lineage 断链容错。
+<strong>风险</strong>：①占卡加载 NPU 模型互踩→一键加载走互斥预警确认流；②API 供应商
+协议漂移→adapter 族+契约测试锁；③MV 长任务中途失败→分段幂等（已完成片段
+留盘可续跑，seed 家族已有基建）；④ffmpeg 环境差异→壳内三档定位已有，
+失败降级「无 BGM 成片+提示」；⑤设置页迁移困惑→深链卡+一次性引导条。</p>
+<h2 id="11-2026-11-17"><a class="toclink" href="#11-2026-11-17">§11 决策记录（2026-11-17「按你推荐搞」全部关闭）</a></h2>
+<ol>
+<li><strong>API 网关落地 = 错峰泄压为主、能力补充为辅</strong>：<code>RouteDecider</code> 默认
+   <code>auto</code>（本地 ready 走本地；占卡/不可用且已配网关 → 落 API，草稿卡与
+   sidecar 如实标注）；同时开放档位级路由——本地做不了的档位（1080p、
+   长视频、XL 之外的风格档）候选标 <code>apiOnly</code>，此类恒走 API 且明码 costHint。
+   首批落地范围：asyncTask 族 adapter 优先（与壳轮询同构、复用面最大），
+   openaiSync 族随图像网关首通。</li>
+<li><strong>MV 默认「精选段」30~45s</strong>（4~6 段，音乐淡入淡出）；整歌全量仅在
+   向导明示耗时预估并经用户确认后执行。</li>
+<li><strong>BGM/MV 的 ffmpeg 全部放壳端</strong>（videogen-server 职责内，环境已治理）；
+   <strong>app 不携带 ffmpeg</strong>（零包体代价）。mux/concat 失败降级「无 BGM 成片 +
+   提示重试」，不阻塞交付。</li>
+<li><strong>画廊策略收进「多模态设置」页</strong>（清理建议阈值/删除确认粒度/引用提示
+   开关），与三模态生成配置同页管理；画廊页本体保持纯展示+操作，
+   不再挂设置项——与「多模态配置收敛到板块」同一动线原则。</li>
+</ol>
+</div>
+<footer class="doc-footer">汪柴 · docs/prompt-expansion-plan · 由同仓 markdown 源生成（内容以 .md 为单真源）</footer>
+</div>
+</body>
+</html>
