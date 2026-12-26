@@ -229,6 +229,26 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
   geekpro 可达无凭据（后备待用户提供）。证据 `docs/证据_靶机构建环境_2026-12-26.md`
   （来源链＋哈希＋组装布局＋复跑命令＋通道表）。
 
+### 228V 到位 —— B2a 通关：浅 fetch 阶梯钉住 abb76ab＋96 文件 overlay 对账（2026-12-26 深夜）：
+- **通关解（纯 blessed 工具链＋git 原生阶梯）**：GitHub 拒 sha-want（`not our ref`）⇒
+  `git init`＋ssh remote → `git fetch --depth 1 --filter=blob:none origin master`（tip 9835ebd，小包秒过）
+  → `git fetch --deepen 1000 --filter=blob:none origin master`（**commit 对象到手，blob 免拉**）→
+  `tools/bootstrap.ps1`（跳过克隆→`rev-parse` 命中→`checkout --detach` 触发 blob 按需拉取→
+  **overlaid 96 files**）。对账：HEAD＝`abb76ab380c7f3f731e365a859fb4cc64e939bb8` 精确、
+  仓内权威 96 文件＝installed 逐一、`git diff --stat`＋status 21 行自检过、bootstrap exit=0。
+- **网络教训×3 入坑谱**：①全量 clone＝单一大包请求，本网络下 13 min 0B 死（服务端压缩静默期后
+  throttled），**浅 fetch 阶梯（小包＋可重试）是正解**；②`Start-Process` 包装 git 在快速退出时
+  `ExitCode` 拿不到（空值误判失败），手跑 `& git` exit=0 实锤——脚本判死前先手跑复核；
+  ③僵尸 git/ssh 进程锁定 `tmp_pack_` 连 `rd /s /q` 都拒，先 `Stop-Process` 清桩再动手。
+  备用 `sparseblob.ps1`（分目录 blob 阶梯）备而未用。
+- **B11 设计稿落档**：`docs/证据_dflash2接受率矩阵_2026-12-26.md`——三臂（dflash2 n3 主/MTP/ngram
+  对照＋nospec 基准）×三类（对话/代码/检索复述，检索类直接复用 needle 冻结语料防漂移），
+  冻结协议（生产配置 192K＋q8_0＋fa、temp0、n_predict 256、1 warmup＋3 rep、中位数＋极差），
+  唯一硬校验＝A 臂 tg≥C 臂；**待 H3/H4 拍板执行**。
+- **B5 依赖判明**：`tools/ref-run.ps1` L29–31 硬编码 blessed `src/llama/build/bin/llama-cli.exe`
+  （禁换官方二进制＝换 blessed harness，人类门级）⇒ B5 严格排 B2b 之后；B2b 现唯一缺项＝
+  **H6（VS BuildTools，已预检 aka.ms 可达）**。
+
 ### 调研 —— OV 2026.5/Day-0 能力集与 WangCai 2.0 共性（2026-12-26，用户规格）：
 - **`docs/调研_OV2026.5_Day0能力_与WangCai2.0共性_2026-12-26.md`**（新增）：用户规格外部
   能力集逐条核实（9 行判定表）。关键数字：**40.4 GB＝Day-0 IR 仓 revision 直和**
