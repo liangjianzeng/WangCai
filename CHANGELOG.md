@@ -360,6 +360,16 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
 - **worktree 前置预检 ✅**：blobless 浅树（deepen 1000）上 `git worktree add` base `41be0bdc9`
   实弹 exit=0（对象齐、试后清桩、HEAD 完好）——gate3 之外的最后一颗已知暗雷排除。
 
+### 228V 施工 —— B4 测量挂具预写＋首战出数（2026-12-27 凌晨⑤）：
+- **`b4_measure.ps1`**（ref-run 的 cmd 包装＋250ms 子进程 RSS 采样 idiom 复刻）：五模式
+  native/ovcpu/npu（编译峰值所在）/nospec/**spec（第二 ctx 占用＝spec−nospec 差值）**，
+  设备索引运行时解析（`AI Boost`）；输出 250ms 粒度 `t_s,rss_mib,memavail_mib` CSV＋汇总行。
+- **官方件 native smoke 全绿**：exit=0，**rss_peak_mib=14,532 @ 33K ctx**（blessed 版数字待 B2b 后补，
+  此数只作挂具验证与量级参照）。
+- **Windows 计量口径坑入档**：`FreePhysicalMemory` 不含 standby 页缓存——15.5 GB mmap 载入时 avail
+  读数假性跌至 **8 MiB**（系统实际可通过 reclaim standby 腾挪）。**§7.4 go/no-go 判据以
+  `rss_peak_mib` 为主**（证据 schema 既定字段），avail 列仅裕度旁证，防"假性 OOM 恐慌"。
+
 ### 调研 —— OV 2026.5/Day-0 能力集与 WangCai 2.0 共性（2026-12-26，用户规格）：
 - **`docs/调研_OV2026.5_Day0能力_与WangCai2.0共性_2026-12-26.md`**（新增）：用户规格外部
   能力集逐条核实（9 行判定表）。关键数字：**40.4 GB＝Day-0 IR 仓 revision 直和**
