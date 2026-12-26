@@ -324,6 +324,12 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
   health 就绪预算 240s→**600s**（15.5 GB IQ3 载入实测超 4 min）。
 - **勘误联动**：深夜⑤ wave 中 `draft-ngram` 措辞作废（历史不抹，以本 wave 为准）；台账 B3 行同步。
 
+### 228V 到位 —— ir_check P-11 合成 IR 三态验收（2026-12-26 深夜⑧）：
+- 合成用例先杀解析器 bug：regex 版对 OV IR **v11 `edge from-layer`** 结构失配⇒重写 ElementTree 版。
+  三态全对：k=256⇒`FUSE_ARGSORT_TOPK MISSED`（router 全排序成本风险项）、k=8⇒`OK`、
+  blob-offset Const⇒**诚实 `MANUAL_REVIEW`**（权重外挂 .data 不猜值）；P-10 SDPA 存在性判读同验。
+  `ir_check.py` 至此具备 B3 现场判读资格（合成件 `D:\MyLLM\bench\irtest2\` 可复跑）。
+
 ### 调研 —— OV 2026.5/Day-0 能力集与 WangCai 2.0 共性（2026-12-26，用户规格）：
 - **`docs/调研_OV2026.5_Day0能力_与WangCai2.0共性_2026-12-26.md`**（新增）：用户规格外部
   能力集逐条核实（9 行判定表）。关键数字：**40.4 GB＝Day-0 IR 仓 revision 直和**
