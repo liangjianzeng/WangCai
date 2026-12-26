@@ -187,6 +187,40 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
   假 NativeCommandError→`1>`/`2>` 分离；Task Manager 3D 图不含 Vulkan compute→`Get-Counter '\GPU Engine(*)'`
   按 pid 取证。证据 `docs/证据_dflash2投机解码_2026-12-26.md`（含可整段复跑命令与产物路径速查）。
 
+### 调研 —— OV 2026.5/Day-0 能力集与 WangCai 2.0 共性（2026-12-26，用户规格）：
+- **`docs/调研_OV2026.5_Day0能力_与WangCai2.0共性_2026-12-26.md`**（新增）：用户规格外部
+  能力集逐条核实（9 行判定表）。关键数字：**40.4 GB＝Day-0 IR 仓 revision 直和**
+  （`OpenVINO/Qwen4-35B-A3B-int4-ov` @11b93101，12-04，29 文件 40,438,408,318 B＝40.438 GB；
+  usedStorage 派生旧 revision 合计 40.401 GB 同舍入；当前 12-18 revision 31.721 GB——n-gram
+  INT8_SYM→INT4 sym per-row −10,240,229,376 B、LM g128→g64 +1,501,257,172 B，IR 移动靶，
+  引用钉 revision sha）。Day-0 量化＝LM+MTP **INT4_ASYM g128**＋text/n-gram/vision
+  **INT8_SYM per-channel**（Day-0 README＋openvino_config.json 原文：optimum 2.3.1/
+  transformers 5.26.0.dev0）；12-18 重导出四档表（LM routed experts INT4 asym g64／MTP
+  experts INT4 sym g128／n-gram INT4 sym per-row／其余 INT8 asym per-channel；Optimum
+  Intel 2d0d633＋NNCF 3.5.0）。**两 revision 均要求 2027.0 nightly**（≥dev20261202；
+  notebook ≥dev20261217 含 native qwen4_moe＝GenAI PR #5139＋chat-template filter
+  PR #5099）→ **OV GenAI 臂与黄金组合 2026.5.1 不兼容，era 纪律扩展**（4.1/5.1/
+  2027.0-nightly 产物永不混用）。DFlash2＝12-09 双发布（OV 2026.5.1 published
+  15:30:36Z「Preview: Added DFlash 2 speculative decoding on CPU and GPU」＋OVMS 2026.5.1
+  published 14:46:24Z「Enabled Dflash-2 … beside MTP, DFlash and Dspark」＋
+  `--offload_moe_ratio`）。共性映射 10 行（文档 §5：QSA 三方参数吻合 4Q/1K·512 blocks/
+  2048 tokens／draft 三源对位 DFlash2 1.04×＞nospec＞MTP 0.70–0.77×／后端矩阵
+  NPU＝FastDraft+EAGLE3 only／prefix caching（NPU VLM 无 PagedAttention）／hybrid cache
+  检查点／`--offload_moe_ratio` ↔ 32 GB UMA／cache blob＝GenAI `CACHE_DIR`（notebook
+  实证）↔ 冷启动 231–252 s／GGUF 前端双向印证／GDN-MOE-HC 算子族／n-gram CPU 驻留
+  两栈一致）。notebook 原文「NPU is not supported for this model yet」＋「n-gram
+  embeddings always runs on CPU」。未决 7 项（文档 §8）含待用户澄清：硬件范围句出处
+  （「Series 3（Arc B390）/Arc Pro B70，不含 228V/Arc 1xx」，「Arc 1」截断）、算子名出处
+  （QSAPrepare/SparseAttentionIndexer/SparseAttention vs master 实名 PagedQSAIndexer+
+  SparseAttention）、「这个方案」解读确认。
+- **`docs/调研_Strata_DFlash2_BF16_KV_ring_核实_2026-12-26.md`**（入库）：Strata 栈六论断
+  核实（同日同批用户规格）——PR #9075 BF16 KV ring（ring 40.4→20.2 MiB）已随
+  **v0.2.37/strata-q4-lite 0.1.89（2026-12-21）**发货（「closing as shipped」）；258V/
+  Arc 140V Windows 社区证据 +2.9–4.0%（T1 0%、B70 4K −0.3%——区间非普适）；Intel Arc
+  官方平台自 0.1.40.2（Windows & Linux）；**Arc B390＝PTL（Series 3）核显、Arc Pro
+  B70＝维护者测试卡**；`lnl` AOT 目标真实但 feed 覆盖待核。
+- 回写：方案 §13.7（指针）；交接书 §9 索引＋§10 开放题 9/10。
+
 ### 评审整改 —— 全文评审 13 项闭环（2026-12-26）：
 - **评审记录**：`docs/评审_WangCai2.0_2026-12-26.md`（评审人视角整体方案评审，H1–H4／M1–M6／
   L1–L3 共 13 项；当日整改全部闭环，逐项落点见方案 §16.1 对照表）。

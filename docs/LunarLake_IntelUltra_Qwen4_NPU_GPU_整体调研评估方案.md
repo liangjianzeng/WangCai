@@ -597,6 +597,11 @@ lowering、HETERO:NPU,GPU 微补丁试跑。**NPU 臂所有门控（u4 编译、
 hop/KV 成本、数值对拍）一律在靶机实测（下限 228V / 最优 288V·388H）**；本机 3720 的 u4 失败只作旧代警示，
 **不推翻 L3 目标，只把"何时能到 L3"的判定压到靶机**——GPU-only 是地板，不是落点。**融合与补足定位两代通用**：iGPU 在 LL/PTL 均不弱于 NPU（§4.1），NPU 之于 iGPU 是算力融合与补足；L3 的相对收益逐代实测重证。
 
+### 13.7 外部 OV Day-0 能力集调研与 WangCai 2.0 对位（2026-12-26，用户规格）
+
+- `docs/调研_OV2026.5_Day0能力_与WangCai2.0共性_2026-12-26.md`（新增）：用户规格外部能力集逐条核实（9 行判定表）。关键结论：**40.4 GB＝`OpenVINO/Qwen4-35B-A3B-int4-ov` Day-0 revision（12-04）直和 40,438,408,318 B（40.438 GB；usedStorage 派生旧 revision 合计 40.401 GB 同舍入）；当前（12-18）revision 已缩至 31.721 GB**（n-gram INT8_SYM→INT4 sym per-row −10.24 GB、LM g128→g64 +1.50 GB——IR 移动靶，引用钉 revision sha）。Day-0 量化＝LM+MTP **INT4_ASYM g128**＋text/n-gram/vision **INT8_SYM per-channel**；**两 revision 均要求 2027.0 nightly（≥dev20261202；notebook ≥dev20261217 含 native qwen4_moe＝GenAI PR #5139）→ OV GenAI 臂与黄金组合（2026.5.1）不兼容，era 纪律扩展**（4.1/5.1/2027.0-nightly 产物永不混用）。DFlash2＝12-09 双发布（OV 2026.5.1 preview CPU/GPU＋OVMS 2026.5.1 enabled「beside MTP, DFlash and Dspark」）。共性映射 10 行（文档 §5：QSA 三方参数吻合／draft 三源对位／后端矩阵 NPU＝FastDraft+EAGLE3 only／prefix caching／hybrid cache 检查点／`--offload_moe_ratio`／cache blob＝`CACHE_DIR`／GGUF 双向印证／GDN-MOE-HC 算子族／n-gram CPU 驻留两栈一致）。notebook 原文「NPU is not supported for this model yet」＋「n-gram embeddings always runs on CPU」。未决 7 项（文档 §8：硬件范围句出处、算子名出处、"Arc 1"截断、"这个方案"解读、nightly 臂、EAGLE3 草稿可得性、OVMS Model Cache 页缺口）待用户澄清。
+- 关联：`docs/调研_Strata_DFlash2_BF16_KV_ring_核实_2026-12-26.md`（Strata 栈核实，同日同批用户规格；PR #9075 BF16 KV ring 已随 v0.2.37 发货；Arc B390＝PTL 核显、Arc Pro B70＝维护者测试卡）。
+
 ## 14. 证据索引增补（2026-12-26）
 
 - [op_table.cpp 算子注册表](<E:\DTXY\WangCai\src\ggml-openvino\openvino\op_table.cpp#L32-L117>)。
