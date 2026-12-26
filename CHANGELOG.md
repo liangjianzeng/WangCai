@@ -370,6 +370,16 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
   读数假性跌至 **8 MiB**（系统实际可通过 reclaim standby 腾挪）。**§7.4 go/no-go 判据以
   `rss_peak_mib` 为主**（证据 schema 既定字段），avail 列仅裕度旁证，防"假性 OOM 恐慌"。
 
+### 228V 施工 —— B6 P2 结局决策表预注册骨架落档（2026-12-27 凌晨⑥）：
+- **`docs/证据_P2决策表骨架_2026-12-27.md`**（新增）：方案 §8 P2 五行表照录（L3/L2/L1/L0/L0）＋
+  **14 探针→判定列映射＋冻结判读规则**——GDN/HC/QSA 三 false 条款命中即 L0、MOECompressed
+  **abort 与回退二分单列**（`fuse_moe_compressed.cpp:110` 行对齐断言≠回退）、u4 线以引擎图
+  `UnrollPermuteDMA` 关键字为直接证据（OV-python 预跑 U1–U4 未复现，引擎图为准）、FA 看 IR 中
+  `ScaledDotProductAttention` 存在性、TopK k=256 记 decode 成本风险、IQ memcpy 混入即 ③ 门无效、
+  翻译层 vs NPUW/驱动归因先跑 P-3 CPU-static、HETERO 另录不入表（硬依赖 H7）。
+- **纪律**：骨架不含门数字；实测只准填"实测列"，**判读规则改动＝人类门**（与 B11 矩阵先例同源，
+  防"测完再挑数"）；③ 列判据挂 H3（阈值未冻结则 L3/L2 行挂起，不阻塞其余列回填）。
+
 ### 调研 —— OV 2026.5/Day-0 能力集与 WangCai 2.0 共性（2026-12-26，用户规格）：
 - **`docs/调研_OV2026.5_Day0能力_与WangCai2.0共性_2026-12-26.md`**（新增）：用户规格外部
   能力集逐条核实（9 行判定表）。关键数字：**40.4 GB＝Day-0 IR 仓 revision 直和**
