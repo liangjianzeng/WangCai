@@ -3,30 +3,28 @@
 WangCai 对上游 llama.cpp 的改动以一组针对固定（pinned）commit 的补丁集形式存在于此。
 把它们放在 vendored 目录树之外，差异（delta）保持可评审、可回馈上游。
 
-> **⚠ 状态（2026-11-06 健康检查重估，取代 10-31 的「落后两个修复」说法）：
-> 本目录是 2026-10-31 的历史快照，已不再完整反映引擎现状，也不是可复现构建路径。**
+> **⚠ 状态（2026-12-26 重估，取代 11-06 健康检查块）：本目录已回到可复现构建路径。**
 >
-> - `src/ggml-openvino/` 自 11-01 起持续演进（多跨度 decode 图组、视觉/音频修复、
->   blob 缓存、世代自适应调优值……全部不在 `0001` 里）；「全部改动都在这里」自那以后
->   不再成立——**事实源是 [`src/ggml-openvino/`](../src/ggml-openvino/) 整目录**。
-> - 基线同样脱节：`tools/bootstrap.ps1` 缺省 pin 仍是 `abb76ab`，而开发机
->   `src/llama` 工作目录已前移（`cd37cd9`，引擎线 P15–P20 时代）——构建真相 =
->   构建机的 `src/llama` 工作目录 + `src/ggml-openvino` overlay，与 `git apply 0001` 无关。
-> - 因此 `bootstrap.ps1 -UsePatch` 与下方手工 apply 流程今天**会丢引擎演进**，仅供
->   对照 10-31 之前的早期形态时使用。
->
-> **重新生成（要动本目录时）**：本机直连 github.com/gitee 超时、pristine 克隆不可得
-> （2026-11-06 复核维持）；须在能取到基线克隆的机器上，以**构建机实际所用基线**
-> （而非 `abb76ab`）做 `git diff -- ggml/src/ggml-openvino`（命令见文末「重新生成补丁」），
-> 或干脆以 `src/ggml-openvino` 整目录 + 记录的基线 sha 为准、弃 diff 形式。
+> - `0001` 已按**全量 overlay（97 文件）**从构建树重新生成（1.26 MB，基线 `abb76ab`，
+>   本机经 `git worktree` 从本地对象重derive，**无需网络**）；同日机械化验证
+>   **`PATCH_EQUIV=PASS`**：干净 worktree `git apply 0001` 与 overlay 树 97 文件逐字节 0 不一致，
+>   即 `-UsePatch` 与 overlay 两条通道今天等价（此前 10-31 快照仅 8 文件，早已脱节）。
+> - 基线实况：开发机 `src/llama` 即 `abb76ab`＋overlay（本会话 `git status` 实测 96+1 脏件；
+>   11-06 块所说"已前移 cd37cd9"与现状不符，以实测为准）。
+> - 唯一非后端改动：`src/llama-vocab.cpp`（qwen4 pre-tokenizer 别名，2026-12-26，
+>   证据 `docs/证据_qwen4词表_2026-12-26.md`）。其余 96 文件全在 `ggml/src/ggml-openvino/`。
+> - overlay 侧的 vendor 化验收另有独立机械门：`tools/verify_overlay.ps1`
+>   （干净树 restore→configure→build→四目标，`OVERLAY_VERIFY=PASS` 2026-12-26）。
+> - 双树纪律（T1 教训）：`src/ggml-openvino/` 是权威源，改引擎必须**先改镜像再拷安装副本**
+>   （同日实案：微补丁只打在 `src/llama` 内，重跑 bootstrap 即丢——已回填并双份哈希一致）。
 
 | 产物 | 基线 | 规模 |
 |---|---|---|
-| `0001-ggml-openvino-npu-adaptation.patch` | llama.cpp `abb76ab380c7f3f731e365a859fb4cc64e939bb8` | 7 个文件，+213 / −8（10-31 快照口径） |
+| `0001-ggml-openvino-npu-adaptation.patch` | llama.cpp `abb76ab380c7f3f731e365a859fb4cc64e939bb8` | 97 文件全量 overlay（96 后端＋1 核心），1.26 MB（2026-12-26 重生成） |
 | `ov_opencl_shim.hpp` | 新文件 → `ggml/src/ggml-openvino/ov_opencl_shim.hpp` | 约 150 行 |
 
-所有 hunk 都位于 `ggml/src/ggml-openvino/` 之内。llama.cpp 核心、采样器（sampler）与
-ggml-CPU 的文件一概未动。
+除 `src/llama-vocab.cpp`（qwen4 pre-tokenizer 别名，2026-12-26）外，所有 hunk 都位于
+`ggml/src/ggml-openvino/` 之内；采样器与 ggml-CPU 的文件一概未动。
 
 ## 本目录与 `src/ggml-openvino/` 的关系
 
@@ -124,10 +122,18 @@ graph）下这一点看不出来，因为 K 会被切到掩码的宽度。静态
 视图，两者必须同步推进：
 
 ```powershell
-git diff -- ggml/src/ggml-openvino > ..\..\patches\0001-ggml-openvino-npu-adaptation.patch
-Copy-Item ggml\src\ggml-openvino\ov_opencl_shim.hpp ..\..\patches\
+# 全量通道（含新文件；本会话实用于 2026-12-26，无需网络——worktree/对象都在本地）
+git add -N ggml/src/ggml-openvino/WANGCAI.md ggml/src/ggml-openvino/ov_opencl_shim.hpp
+git diff HEAD --output=..\..\patches\0001-ggml-openvino-npu-adaptation.patch
+git reset --quiet
+Copy-Item ..\..\src\ggml-openvino\ov_opencl_shim.hpp ..\..\patches\
+# 镜像回填（T1 纪律）：安装副本改动先回权威源，双份哈希必须一致
 Copy-Item ggml\src\ggml-openvino\* ..\..\src\ggml-openvino\ -Recurse -Force
 ```
+
+等价性机械验收（两条通道都跑过才许说"可复现"）：`tools/verify_overlay.ps1`（overlay 通道）
+＋干净 worktree `git apply 0001` 后与安装树逐文件 SHA256 对拍（patch 通道，本会话
+`PATCH_EQUIV=PASS`）。
 
 hunk 按关注点归组，一个关注点一个文件；若某项改动是正交的（一个新的可调项、一条新的降级
 （lowering）），单独立为 `0002-*.patch`，以便单独评审、单独回馈上游。

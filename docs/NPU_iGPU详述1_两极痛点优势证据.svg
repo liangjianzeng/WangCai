@@ -1,0 +1,137 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1980" viewBox="0 0 1000 1980" font-family="'Microsoft YaHei','PingFang SC','Noto Sans CJK SC',sans-serif">
+  <defs>
+    <linearGradient id="hdr" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#16324f"/>
+      <stop offset="1" stop-color="#2c5f8a"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="0" y="0" width="1000" height="1980" fill="#f4f7fb"/>
+
+  <!-- ===================== HEADER ===================== -->
+  <rect x="0" y="0" width="1000" height="104" fill="url(#hdr)"/>
+  <text x="500" y="44" text-anchor="middle" fill="#ffffff" font-size="27" font-weight="700">WangCai 2.0 · 详述图 1/4 — 两极痛点·优势 逐条证据</text>
+  <text x="500" y="78" text-anchor="middle" fill="#cfe3f5" font-size="16">概述图 §① 的详述版 · 18 条主张逐条挂证据（代码行号 / 实测日志 / 文档节）· 口径与概述图一致</text>
+  <text x="500" y="97" text-anchor="middle" fill="#a5c8e4" font-size="11.5">仓库：github.com/liangjianzeng/WangCai · WangCai 2.0＝Intel Ultra（32GB UMA）NPU+iGPU 融合推理 · 目标 Qwen4-35B-A3B GSQ-RCO IQ3_XXS</text>
+
+  <!-- ===================== SECTION A: GPU ===================== -->
+  <text x="30" y="146" fill="#16324f" font-size="22" font-weight="700">① 纯 GPU · Vulkan iGPU — 主张与证据逐条对照</text>
+  <rect x="30" y="158" width="360" height="4" fill="#2c5f8a"/>
+
+  <g font-size="13">
+    <rect x="30" y="176" width="940" height="34" rx="6" fill="#2b6cb0"/>
+    <text x="46" y="199" fill="#fff" font-weight="700">优势主张（概述图 ① 左卡）</text>
+    <text x="500" y="199" fill="#dbeafe" font-weight="700">证据来源（2026-12-26 工作区核实）</text>
+
+    <rect x="30" y="210" width="940" height="56" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="46" y="232" fill="#1c7c3c" font-weight="700">动态形状原生 — MoE 派发 / 动态行索引可跑</text>
+    <text x="46" y="254" fill="#475569" font-size="11.5">llama.cpp Vulkan 路径 qwen4exp MUL_MAT_ID 可派发；对照：OV NPU 引擎 ＞8 平面和被拒（ggml-openvino.cpp:1436）是 NPU 侧约束</text>
+
+    <rect x="30" y="266" width="940" height="56" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="46" y="288" fill="#1c7c3c" font-weight="700">长 KV·attention 原生 — 免全 ctx 烤进静态图</text>
+    <text x="46" y="310" fill="#475569" font-size="11.5">§4.2/§4.4：WangCai 静态 decode 把 attention 跨度烤成全 ctx；GPU 侧继承该约束但无 NPU 静态图/n_seq=1 约束叠加</text>
+
+    <rect x="30" y="322" width="940" height="56" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="46" y="344" fill="#1c7c3c" font-weight="700">零 hop — 单设备全路径，无跨设备搬运</text>
+    <text x="46" y="366" fill="#475569" font-size="11.5">§6.3：base decode 全路径零 hop；对照 NPU verify 的 hop / KV host↔device 成本须 P3 预注册门线计量</text>
+
+    <rect x="30" y="378" width="940" height="56" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="46" y="400" fill="#1c7c3c" font-weight="700">基线现成 — GPU-only 不重复开发</text>
+    <text x="46" y="422" fill="#475569" font-size="11.5">§6.1：llama.cpp Vulkan GPU-only 已支持（vendored pin abb76ab），仅复用为对照臂，不重复实现</text>
+
+    <rect x="30" y="434" width="940" height="56" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="46" y="456" fill="#1c7c3c" font-weight="700">软件栈成熟 — 可承全模型兜底</text>
+    <text x="46" y="478" fill="#475569" font-size="11.5">§2.0 判决行：Vulkan GPU-only＝已有参考基线；任一门失败回退 GPU-only（§6.4 / §8 P4 生产自动降级）</text>
+
+    <rect x="30" y="502" width="940" height="34" rx="6" fill="#c0392b"/>
+    <text x="46" y="525" fill="#fff" font-weight="700">痛点主张（概述图 ① 左卡）</text>
+    <text x="500" y="525" fill="#fee2e2" font-weight="700">证据来源</text>
+
+    <rect x="30" y="536" width="940" height="56" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="46" y="558" fill="#c0392b" font-weight="700">单 GPU 用不上 NPU 运力 — 缺融合补足</text>
+    <text x="46" y="580" fill="#475569" font-size="11.5">§2.0 取向修订：LL NPU 4＝48 TOPS vs 上代 NPU 3＝13 TOPS（≈3.7×）闲置；iGPU 本身不弱（概述图再平衡口径）</text>
+
+    <rect x="30" y="592" width="940" height="56" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="46" y="614" fill="#c0392b" font-weight="700">持续推理功耗高 — 稠密干交 NPU 分担可降功耗</text>
+    <text x="46" y="636" fill="#475569" font-size="11.5">原项目定位＝端侧 NPU 低功耗推理（github.com/liangjianzeng/WangCai）；稠密 trunk 交 NPU 是功耗/占用缺口对策</text>
+
+    <rect x="30" y="648" width="940" height="56" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="46" y="670" fill="#c0392b" font-weight="700">UMA 带宽共享 — NPU 编译峰值挤占显存</text>
+    <text x="46" y="692" fill="#475569" font-size="11.5">§7.1/§7.2：32GB UMA 共享 + NPUW 编译缓存峰值；对策＝编译缓存放 NVMe + weightless cache + 防重复五规则</text>
+
+    <rect x="30" y="704" width="940" height="56" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="46" y="726" fill="#c0392b" font-weight="700">GPU-only 是基线/对照 — 不是融合目标</text>
+    <text x="46" y="748" fill="#475569" font-size="11.5">§2.1.2 地板定义 + §13.6 判决：PTL 上 GPU 臂做强，混合路线须重新证明相对收益，不沿用 LL 论证</text>
+  </g>
+
+  <!-- ===================== SECTION B: NPU ===================== -->
+  <text x="30" y="806" fill="#16324f" font-size="22" font-weight="700">② 纯 NPU · NPU 4/5 — 主张与证据逐条对照</text>
+  <rect x="30" y="818" width="360" height="4" fill="#6b46c1"/>
+
+  <g font-size="13">
+    <rect x="30" y="836" width="940" height="34" rx="6" fill="#6b46c1"/>
+    <text x="46" y="859" fill="#fff" font-weight="700">优势主张（概述图 ① 右卡）</text>
+    <text x="500" y="859" fill="#ede9fe" font-weight="700">证据来源</text>
+
+    <rect x="30" y="870" width="940" height="56" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="46" y="892" fill="#1c7c3c" font-weight="700">48 TOPS — 上代 NPU 3 仅 13 TOPS，≈3.7× 跃升</text>
+    <text x="46" y="914" fill="#475569" font-size="11.5">§2.0 取向修订；PTL NPU 5 单独 TOPS 未核（仅平台级 ~180 TOPS 有源）→ §8 P0 逐档真机枚举，不跨代套数字</text>
+
+    <rect x="30" y="926" width="940" height="56" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="46" y="948" fill="#1c7c3c" font-weight="700">稠密算子能效高 — 每瓦性能优</text>
+    <text x="46" y="970" fill="#475569" font-size="11.5">§2.1.2「为什么押 NPU」：稠密高效运力 + 能效/占用缺口＝融合补足对象；NPU 定位＝算力融合与补足（§1）</text>
+
+    <rect x="30" y="982" width="940" height="56" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="46" y="1004" fill="#1c7c3c" font-weight="700">擅稠密 trunk — attention / GDN-SSM / HC / QSA</text>
+    <text x="46" y="1026" fill="#475569" font-size="11.5">§5.3 + 覆盖表 CSV：L2 可归 NPU 的干路张量 542 个（attention/HC/shared expert/router/ssm_out 等）；逐张量见详述图 2</text>
+
+    <rect x="30" y="1050" width="940" height="34" rx="6" fill="#c0392b"/>
+    <text x="46" y="1073" fill="#fff" font-weight="700">痛点主张（概述图 ① 右卡）</text>
+    <text x="500" y="1073" fill="#fee2e2" font-weight="700">证据来源</text>
+
+    <rect x="30" y="1084" width="940" height="56" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="46" y="1106" fill="#c0392b" font-weight="700">MoE 不友好 — MUL_MAT_ID 受限 / ＞8 平面求和被拒</text>
+    <text x="46" y="1128" fill="#475569" font-size="11.5">ggml-openvino.cpp:1436（＞8 平面和）/ :1607（MUL_MAT_ID 拒绝）；top-8 恰在边界；融合 MoE＝自研②（§5.3/§13.4）</text>
+
+    <rect x="30" y="1140" width="940" height="56" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="46" y="1162" fill="#c0392b" font-weight="700">静态形状 — prefill/decode 两图 · n_seq=1 · 缓存无状态</text>
+    <text x="46" y="1184" fill="#475569" font-size="11.5">§4.2 NPU 静态路径约束；对策＝m 行桶化 verify（M=2/4）+ 独立双 ctx，不依赖异构图（§6.2/§6.3）</text>
+
+    <rect x="30" y="1196" width="940" height="56" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="46" y="1218" fill="#c0392b" font-weight="700">长 KV 爆炸 — 全 ctx 烤图 · KV 每步 host↔device 搬</text>
+    <text x="46" y="1240" fill="#475569" font-size="11.5">§4.4 + defect-npu-*.md（b12034/p14e/mtmd）：stateful 路线在当前驱动上测为性能反模式；KV 留 GPU、NPU 只做有界 chunk</text>
+
+    <rect x="30" y="1252" width="940" height="56" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="46" y="1274" fill="#c0392b" font-weight="700">BF16 被拒 — NPU 调度阶段不支持</text>
+    <text x="46" y="1296" fill="#475569" font-size="11.5">§5.2：78 个 BF16 张量（token_embd/attn_k·v/ssm_beta_alpha/indexer proj 等）留 GPU；F32 转换上 NPU 仅候选（覆盖表）</text>
+
+    <rect x="30" y="1308" width="940" height="56" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="46" y="1330" fill="#c0392b" font-weight="700">内存墙 — 32GB UMA 共享 + NPUW 编译缓存峰值</text>
+    <text x="46" y="1352" fill="#475569" font-size="11.5">§7.1 用户实测口径 32GB 足够；tmp/npu_u4_probe.py 与 run_era256_npu.log（host 3720 旧代 u4 失败，只作警示不迁移）</text>
+
+    <rect x="30" y="1364" width="940" height="56" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="46" y="1386" fill="#c0392b" font-weight="700">无静默回退 — 未注册算子图构建期即失败</text>
+    <text x="46" y="1408" fill="#475569" font-size="11.5">op_table.cpp SOLVE_TRI 被注释（:115-116，GPU 精度）为例；对策＝白名单 + 显式关闭 + 三方对拍，不静默 fallback（§6.2）</text>
+  </g>
+
+  <!-- ===================== SECTION C: 融合量化 ===================== -->
+  <text x="30" y="1466" fill="#16324f" font-size="22" font-weight="700">③ 两极主张合并后的融合量化 — 与概述图 ② 核心原则对齐</text>
+  <rect x="30" y="1478" width="360" height="4" fill="#0e7490"/>
+
+  <rect x="30" y="1496" width="940" height="150" rx="10" fill="#ecfeff" stroke="#0e7490" stroke-width="2"/>
+  <text x="50" y="1524" fill="#0e7490" font-size="15" font-weight="700">核心原则：NPU＝算力融合与补足 — 押的不是马力，是软件栈能否把马力挂上档</text>
+  <text x="50" y="1552" fill="#155e75" font-size="12.5">L2：NPU 542 / GPU 369 · L3：NPU 662 / GPU 249 · CPU＝0（主 shard）——逐张量矩阵见详述图 2。</text>
+  <text x="50" y="1576" fill="#155e75" font-size="12.5">自研波及：②＝120（专家档）· ③＝140（120 专家 + 20 IQ4_XS 干路）· ④＝190（ssm_core 150 + indexer 40）· ①仅回退风险。</text>
+  <text x="50" y="1600" fill="#155e75" font-size="12.5">三大痛点（MoE/长KV/内存）全卡在软件栈/集成，非 48 TOPS 可解；故以双上下文+座位分工+实测阶梯融合两引擎。</text>
+  <text x="50" y="1628" fill="#7c2d12" font-size="12.5" font-weight="700">一句话：GPU 强在通用+现成+灵活，并不弱于 NPU；NPU 强在算力/能效，弱在软件栈挂不上档——痛点全在集成，不在 48 TOPS 本身。</text>
+
+  <rect x="30" y="1662" width="940" height="86" rx="8" fill="#fff7ed" stroke="#ea580c"/>
+  <text x="50" y="1688" fill="#9a3412" font-size="13" font-weight="700">口径对齐声明</text>
+  <text x="50" y="1710" fill="#7c2d12" font-size="12">本图 18 条证据与概述图 ① 左卡 9 条 + 右卡 9 条一一对应；数字与概述图/详述图 2 同源（911 / 542·369 / 662·249 / ②③④ 波及）。</text>
+  <text x="50" y="1732" fill="#7c2d12" font-size="12">行号以 2026-12-26 工作区为准；OV 2026.5.1 已装（2026.4.1 备份）；era 数字（NPU 779/432/22.6）为 2026.4.1 host 3720 旧代，不迁移。</text>
+
+  <!-- footer -->
+  <rect x="0" y="1910" width="1000" height="70" fill="#16324f"/>
+  <text x="500" y="1940" text-anchor="middle" fill="#cfe3f5" font-size="14">WangCai 2.0 · 详述图 1/4 两极痛点优势证据 · 概述图 NPU_iGPU互补方案_架构原理图.svg §① 详述</text>
+  <text x="500" y="1964" text-anchor="middle" fill="#7ea8cc" font-size="12">详述图族（同目录）：1 两极证据 · 2 逐张量后端覆盖 · 3 双上下文数据流与内存 · 4 阶梯放行门与验收</text>
+</svg>

@@ -92,3 +92,8 @@ tools/musicgen-server/*.err
 tools/h3-eval/ab/*.png
 tools/h3-eval/ab/*.mp4
 tools/h3-eval/ab/*.mp3
+
+# OpenVINO wheel/zip download staging (regenerable, 167MB)
+ovdl/
+# local media junk drawer, never committed
+媒资不传/

@@ -1,0 +1,297 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="3210" viewBox="0 0 1000 3210" font-family="'Microsoft YaHei','PingFang SC','Noto Sans CJK SC',sans-serif">
+  <defs>
+    <linearGradient id="hdr" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#16324f"/>
+      <stop offset="1" stop-color="#2c5f8a"/>
+    </linearGradient>
+    <linearGradient id="ladder" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#94a3b8"/>
+      <stop offset="1" stop-color="#0e7490"/>
+    </linearGradient>
+    <marker id="arw" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#475569"/>
+    </marker>
+    <marker id="arwTeal" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#0e7490"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="1000" height="3210" fill="#f4f7fb"/>
+
+  <!-- ===================== HEADER ===================== -->
+  <rect x="0" y="0" width="1000" height="104" fill="url(#hdr)"/>
+  <text x="500" y="44" text-anchor="middle" fill="#ffffff" font-size="27" font-weight="700">WangCai 2.0 · Intel Lunar Lake + Panther Lake — NPU+iGPU 互补执行方案</text>
+  <text x="500" y="78" text-anchor="middle" fill="#cfe3f5" font-size="16">Qwen4-35B-A3B GSQ-RCO IQ3_XXS · 纯NPU / 纯GPU 痛点·优势 → 优势整合·劣势规避 → 架构原理实现</text>
+  <text x="500" y="97" text-anchor="middle" fill="#a5c8e4" font-size="11.5">仓库：github.com/liangjianzeng/WangCai · WangCai 2.0＝Intel Ultra（32GB UMA）NPU+iGPU 融合推理 · 目标 Qwen4-35B-A3B GSQ-RCO IQ3_XXS</text>
+
+  <!-- overview → detail-family banner -->
+  <rect x="30" y="116" width="940" height="130" rx="10" fill="#ecfeff" stroke="#0e7490" stroke-width="2"/>
+  <text x="50" y="144" fill="#0e7490" font-size="15" font-weight="700">本图为概述 · 详述版拆分为四张详述图（同目录 docs/），与本图不冲突、口径一致：</text>
+  <g font-size="12.5" fill="#155e75">
+    <text x="50" y="168">详述 1 · 两极痛点优势证据 — NPU_iGPU详述1_两极痛点优势证据.svg（概述图 §① 的 18 条主张逐条挂证据）</text>
+    <text x="50" y="190">详述 2 · 逐张量后端覆盖 — NPU_iGPU详述2_逐张量后端覆盖.svg（911 张量 × L0–L3 族矩阵 + 自研四项波及）</text>
+    <text x="50" y="212">详述 3 · 双上下文数据流与内存 — NPU_iGPU详述3_双上下文数据流与内存.svg（数据流 / 转换管线 / 内存账 / 失败回退）</text>
+    <text x="50" y="234">详述 4 · 阶梯放行门与验收 — NPU_iGPU详述4_阶梯放行门与验收.svg（L0–L3 门矩阵 / 硬件对档 / 验收三件套）</text>
+  </g>
+
+  <g transform="translate(0,150)">
+  <!-- ===================== SECTION 1 ===================== -->
+  <text x="30" y="146" fill="#16324f" font-size="22" font-weight="700">① 现状两极 — 纯 GPU 与纯 NPU 各自的 优势 / 痛点</text>
+  <rect x="30" y="158" width="360" height="4" fill="#2c5f8a"/>
+
+  <!-- GPU card -->
+  <rect x="30" y="180" width="455" height="560" rx="14" fill="#ffffff" stroke="#2b6cb0" stroke-width="2"/>
+  <path d="M30,194 a14,14 0 0 1 14,-14 h427 a14,14 0 0 1 14,14 v28 h-455 z" fill="#2b6cb0"/>
+  <text x="52" y="212" fill="#ffffff" font-size="19" font-weight="700">纯 GPU · Vulkan iGPU（Arc 130V）</text>
+  <text x="52" y="241" fill="#2b6cb0" font-size="13">llama.cpp 已支持 · 现成基线 · 全模型兜底</text>
+
+  <rect x="52" y="252" width="70" height="26" rx="13" fill="#e6f6ec" stroke="#1c7c3c"/>
+  <text x="87" y="270" text-anchor="middle" fill="#1c7c3c" font-size="14" font-weight="700">优势</text>
+  <g font-size="14" fill="#1f2937">
+    <circle cx="60" cy="300" r="4" fill="#1c7c3c"/><text x="74" y="305">动态形状原生 — MoE 派发 / 动态行索引可跑</text>
+    <circle cx="60" cy="332" r="4" fill="#1c7c3c"/><text x="74" y="337">长 KV·attention 原生 — 免全 ctx 烤进静态图</text>
+    <circle cx="60" cy="364" r="4" fill="#1c7c3c"/><text x="74" y="369">零 hop — 单设备全路径，无跨设备搬运</text>
+    <circle cx="60" cy="396" r="4" fill="#1c7c3c"/><text x="74" y="401">基线现成 — GPU-only 不重复开发</text>
+    <circle cx="60" cy="428" r="4" fill="#1c7c3c"/><text x="74" y="433">软件栈成熟 — 可承全模型兜底</text>
+  </g>
+
+  <rect x="52" y="456" width="70" height="26" rx="13" fill="#fdecea" stroke="#c0392b"/>
+  <text x="87" y="474" text-anchor="middle" fill="#c0392b" font-size="14" font-weight="700">痛点</text>
+  <g font-size="14" fill="#1f2937">
+    <circle cx="60" cy="504" r="4" fill="#c0392b"/><text x="74" y="509">单 GPU 用不上 NPU 运力 — 缺融合补足（iGPU 本身不弱）</text>
+    <circle cx="60" cy="536" r="4" fill="#c0392b"/><text x="74" y="541">持续推理功耗高 — 稠密干交 NPU 分担可降功耗</text>
+    <circle cx="60" cy="568" r="4" fill="#c0392b"/><text x="74" y="573">UMA 带宽共享 — NPU 编译峰值挤占显存</text>
+    <circle cx="60" cy="600" r="4" fill="#c0392b"/><text x="74" y="605">GPU-only 是基线/对照 — 不是融合目标</text>
+  </g>
+  <rect x="52" y="636" width="411" height="80" rx="8" fill="#fff7ed" stroke="#ea580c"/>
+  <text x="66" y="662" fill="#9a3412" font-size="13" font-weight="700">一句话</text>
+  <text x="66" y="684" fill="#7c2d12" font-size="13">GPU 强在"通用+现成+灵活"，并不弱于 NPU。</text>
+  <text x="66" y="704" fill="#7c2d12" font-size="13">单靠它，等于放着 NPU 的稠密高效运力不融合。</text>
+
+  <!-- NPU card -->
+  <rect x="515" y="180" width="455" height="560" rx="14" fill="#ffffff" stroke="#6b46c1" stroke-width="2"/>
+  <path d="M515,194 a14,14 0 0 1 14,-14 h427 a14,14 0 0 1 14,14 v28 h-455 z" fill="#6b46c1"/>
+  <text x="537" y="212" fill="#ffffff" font-size="19" font-weight="700">纯 NPU · NPU 4（48 TOPS）</text>
+  <text x="537" y="241" fill="#6b46c1" font-size="13">LL NPU 4 / PTL NPU 5 · 定位＝算力融合与补足 · 痛点在集成（§4.1）</text>
+
+  <rect x="537" y="252" width="70" height="26" rx="13" fill="#e6f6ec" stroke="#1c7c3c"/>
+  <text x="572" y="270" text-anchor="middle" fill="#1c7c3c" font-size="14" font-weight="700">优势</text>
+  <g font-size="14" fill="#1f2937">
+    <circle cx="545" cy="300" r="4" fill="#1c7c3c"/><text x="559" y="305">48 TOPS — 上代 NPU 3 仅 13 TOPS，≈3.7× 跃升</text>
+    <circle cx="545" cy="332" r="4" fill="#1c7c3c"/><text x="559" y="337">稠密算子能效高 — 每瓦性能优</text>
+    <circle cx="545" cy="364" r="4" fill="#1c7c3c"/><text x="559" y="369">擅稠密 trunk — attention/GDN-SSM/HC/QSA</text>
+  </g>
+
+  <rect x="537" y="396" width="70" height="26" rx="13" fill="#fdecea" stroke="#c0392b"/>
+  <text x="572" y="414" text-anchor="middle" fill="#c0392b" font-size="14" font-weight="700">痛点</text>
+  <g font-size="14" fill="#1f2937">
+    <circle cx="545" cy="444" r="4" fill="#c0392b"/><text x="559" y="449">MoE 不友好 — MUL_MAT_ID 受限 / ＞8 平面求和被拒</text>
+    <circle cx="545" cy="476" r="4" fill="#c0392b"/><text x="559" y="481">静态形状 — prefill/decode 两图 · n_seq=1 · 缓存无状态</text>
+    <circle cx="545" cy="508" r="4" fill="#c0392b"/><text x="559" y="513">长 KV 爆炸 — 全 ctx 烤图 · KV 每步 host↔device 搬</text>
+    <circle cx="545" cy="540" r="4" fill="#c0392b"/><text x="559" y="545">BF16 被拒 — NPU 调度阶段不支持</text>
+    <circle cx="545" cy="572" r="4" fill="#c0392b"/><text x="559" y="577">内存墙 — 32GB UMA 共享 + NPUW 编译缓存峰值</text>
+    <circle cx="545" cy="604" r="4" fill="#c0392b"/><text x="559" y="609">无静默回退 — 未注册算子图构建期即失败</text>
+  </g>
+  <rect x="537" y="636" width="411" height="80" rx="8" fill="#fff7ed" stroke="#ea580c"/>
+  <text x="551" y="662" fill="#9a3412" font-size="13" font-weight="700">一句话</text>
+  <text x="551" y="684" fill="#7c2d12" font-size="13">NPU 强在"算力/能效"，弱在"软件栈挂不上档"。</text>
+  <text x="551" y="704" fill="#7c2d12" font-size="13">痛点全在集成，不在 48 TOPS 本身。</text>
+
+  <!-- merge arrows into section 2 -->
+  <path d="M257,740 C257,780 400,790 480,806" fill="none" stroke="#475569" stroke-width="2.5" marker-end="url(#arw)"/>
+  <path d="M742,740 C742,780 600,790 520,806" fill="none" stroke="#475569" stroke-width="2.5" marker-end="url(#arw)"/>
+  <text x="500" y="778" text-anchor="middle" fill="#475569" font-size="14" font-weight="700">互补整合</text>
+
+  <!-- ===================== SECTION 2 ===================== -->
+  <text x="30" y="846" fill="#16324f" font-size="22" font-weight="700">② 新方案整合逻辑 — 座位分工：优势整合 · 劣势规避</text>
+  <rect x="30" y="858" width="360" height="4" fill="#0e7490"/>
+
+  <!-- core principle banner -->
+  <rect x="30" y="878" width="940" height="74" rx="10" fill="#ecfeff" stroke="#0e7490" stroke-width="2"/>
+  <text x="50" y="906" fill="#0e7490" font-size="15" font-weight="700">核心原则：NPU＝算力融合与补足 — 押的不是马力，是软件栈能否把马力挂上档</text>
+  <text x="50" y="932" fill="#155e75" font-size="12">三大痛点（MoE/长KV/内存）全卡在软件栈/集成，非 48 TOPS 可解；故以「双上下文+座位分工+实测阶梯」融合两引擎：NPU 补足稠密干，iGPU 承通用/动态。</text>
+
+  <!-- three seat cards -->
+  <g font-size="13">
+    <rect x="30" y="972" width="300" height="196" rx="10" fill="#f5f3ff" stroke="#6b46c1" stroke-width="2"/>
+    <rect x="30" y="972" width="300" height="40" rx="10" fill="#6b46c1"/>
+    <text x="180" y="998" text-anchor="middle" fill="#fff" font-size="16" font-weight="700">NPU · 48 TOPS</text>
+    <text x="46" y="1036" fill="#4c1d95" font-weight="700">承（把优势提上来）</text>
+    <text x="46" y="1060" fill="#374151">· 稠密 trunk 的 base + verify</text>
+    <text x="46" y="1082" fill="#374151">· attention / GDN-SSM / shared expert</text>
+    <text x="46" y="1104" fill="#374151">· HC / QSA indexer</text>
+    <text x="46" y="1132" fill="#4c1d95" font-weight="700">Path B 可 lower 时：</text>
+    <text x="46" y="1154" fill="#374151">· 连融合 MoE 一起承（→ L3）</text>
+
+    <rect x="350" y="972" width="300" height="196" rx="10" fill="#eff6ff" stroke="#2b6cb0" stroke-width="2"/>
+    <rect x="350" y="972" width="300" height="40" rx="10" fill="#2b6cb0"/>
+    <text x="500" y="998" text-anchor="middle" fill="#fff" font-size="16" font-weight="700">GPU · Vulkan iGPU</text>
+    <text x="366" y="1036" fill="#1e40af" font-weight="700">承（把它擅长的留住）</text>
+    <text x="366" y="1060" fill="#374151">· 长 KV / attention 管理</text>
+    <text x="366" y="1082" fill="#374151">· 路由专家（Path B 不成时）</text>
+    <text x="366" y="1104" fill="#374151">· base decode 全路径（零 hop）</text>
+    <text x="366" y="1132" fill="#1e40af" font-weight="700">兜底：</text>
+    <text x="366" y="1154" fill="#374151">· 全模型 GPU-only 回退</text>
+
+    <rect x="670" y="972" width="300" height="196" rx="10" fill="#f0fdf4" stroke="#15803d" stroke-width="2"/>
+    <rect x="670" y="972" width="300" height="40" rx="10" fill="#15803d"/>
+    <text x="820" y="998" text-anchor="middle" fill="#fff" font-size="16" font-weight="700">CPU · 编排</text>
+    <text x="686" y="1036" fill="#166534" font-weight="700">承（控制面）</text>
+    <text x="686" y="1060" fill="#374151">· 调度 / 采样 / accept 账务</text>
+    <text x="686" y="1082" fill="#374151">· k=0 保底控制器</text>
+    <text x="686" y="1104" fill="#374151">· 回退决策（关 NPU / 降 GPU）</text>
+    <text x="686" y="1132" fill="#166534" font-weight="700">不做：</text>
+    <text x="686" y="1154" fill="#374151">· 不碰重算力，只编排</text>
+  </g>
+
+  <!-- pain -> solution mapping -->
+  <text x="30" y="1210" fill="#16324f" font-size="17" font-weight="700">痛点 → 新方案对策（逐条规避）</text>
+  <rect x="30" y="1222" width="940" height="4" fill="#0e7490"/>
+
+  <g font-size="13.5">
+    <!-- header row -->
+    <rect x="30" y="1240" width="940" height="34" rx="6" fill="#16324f"/>
+    <text x="46" y="1263" fill="#fff" font-weight="700">痛点（来自 ①）</text>
+    <text x="500" y="1263" fill="#fff" font-weight="700">新方案对策（座位分工 + 实测门）</text>
+
+    <rect x="30" y="1280" width="940" height="52" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="46" y="1302" fill="#c0392b" font-weight="700">MoE 不友好</text>
+    <text x="46" y="1322" fill="#64748b" font-size="12">MUL_MAT_ID / ＞8 平面求和</text>
+    <text x="500" y="1302" fill="#0e7490" font-weight="700">路由专家留 GPU，NPU 只承稠密干</text>
+    <text x="500" y="1322" fill="#475569" font-size="12">Path B 可 lower MOECompressed 时才融合 MoE 上 NPU</text>
+
+    <rect x="30" y="1332" width="940" height="52" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="46" y="1354" fill="#c0392b" font-weight="700">长 KV 爆炸</text>
+    <text x="46" y="1374" fill="#64748b" font-size="12">全 ctx 烤图 · 每步搬运</text>
+    <text x="500" y="1354" fill="#0e7490" font-weight="700">KV / attention 留 GPU，NPU 只做有界 chunk</text>
+    <text x="500" y="1374" fill="#475569" font-size="12">NPU 静态形状只接 m 行桶化 trunk，不接全 ctx</text>
+
+    <rect x="30" y="1384" width="940" height="52" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="46" y="1406" fill="#c0392b" font-weight="700">静态形状 / 无静默回退</text>
+    <text x="46" y="1426" fill="#64748b" font-size="12">两图 · n_seq=1 · 构建期失败</text>
+    <text x="500" y="1406" fill="#0e7490" font-weight="700">独立双 ctx + 行桶化 verify，不依赖异构图</text>
+    <text x="500" y="1426" fill="#475569" font-size="12">三方对拍（CPU/HF/GPU），任一不过整条 NPU 关</text>
+
+    <rect x="30" y="1436" width="940" height="52" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="46" y="1458" fill="#c0392b" font-weight="700">内存墙</text>
+    <text x="46" y="1478" fill="#64748b" font-size="12">32GB UMA + 编译缓存峰值</text>
+    <text x="500" y="1458" fill="#0e7490" font-weight="700">trunk 视图免整份复制 + NVMe 放 n-gram/编译缓存</text>
+    <text x="500" y="1478" fill="#475569" font-size="12">NPU 只载所需 trunk 视图，不复制整份 35B 权重</text>
+
+    <rect x="30" y="1488" width="940" height="52" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="46" y="1510" fill="#c0392b" font-weight="700">BF16 被拒 / IQ 不支持</text>
+    <text x="46" y="1530" fill="#64748b" font-size="12">NPU 调度 + IQ 提取</text>
+    <text x="500" y="1510" fill="#0e7490" font-weight="700">NPU trunk 视图转 Q4_0/Q4_K；GPU 保留原 IQ 文件</text>
+    <text x="500" y="1530" fill="#475569" font-size="12">精度拆分视图：GPU 原文件 + NPU 转换视图，不混用</text>
+  </g>
+
+  <!-- ===================== SECTION 3 ===================== -->
+  <text x="30" y="1600" fill="#16324f" font-size="22" font-weight="700">③ 架构原理 → 方案实现（双上下文 split-verify + 兑现阶梯）</text>
+  <rect x="30" y="1612" width="360" height="4" fill="#0e7490"/>
+
+  <!-- architecture diagram -->
+  <rect x="30" y="1632" width="940" height="430" rx="12" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+  <text x="50" y="1662" fill="#334155" font-size="15" font-weight="700">双上下文 · 零 hop base · 行桶化 verify · 共享 KV/state</text>
+
+  <!-- CPU orchestrator -->
+  <rect x="360" y="1686" width="280" height="56" rx="8" fill="#15803d"/>
+  <text x="500" y="1710" text-anchor="middle" fill="#fff" font-size="15" font-weight="700">CPU 编排 / 采样 / accept 账务</text>
+  <text x="500" y="1730" text-anchor="middle" fill="#dcfce7" font-size="12">k=0 保底 · 回退决策</text>
+
+  <!-- GPU base ctx -->
+  <rect x="70" y="1800" width="330" height="120" rx="8" fill="#eff6ff" stroke="#2b6cb0" stroke-width="2"/>
+  <text x="235" y="1826" text-anchor="middle" fill="#1e40af" font-size="15" font-weight="700">GPU base ctx（Vulkan）</text>
+  <text x="235" y="1850" text-anchor="middle" fill="#374151" font-size="12.5">原始 IQ3_XXS · base decode 全路径</text>
+  <text x="235" y="1872" text-anchor="middle" fill="#374151" font-size="12.5">路由专家 batched GEMM · 零 hop</text>
+  <text x="235" y="1894" text-anchor="middle" fill="#1e40af" font-size="12" font-weight="700">全模型兜底</text>
+
+  <!-- NPU verify ctx -->
+  <rect x="600" y="1800" width="330" height="120" rx="8" fill="#f5f3ff" stroke="#6b46c1" stroke-width="2"/>
+  <text x="765" y="1826" text-anchor="middle" fill="#4c1d95" font-size="15" font-weight="700">NPU verify ctx（OpenVINO/NPUW）</text>
+  <text x="765" y="1850" text-anchor="middle" fill="#374151" font-size="12.5">trunk 转换视图（Q4_0/Q4_K）</text>
+  <text x="765" y="1872" text-anchor="middle" fill="#374151" font-size="12.5">m 行桶化 GEMM · 静态形状</text>
+  <text x="765" y="1894" text-anchor="middle" fill="#4c1d95" font-size="12" font-weight="700">仅 verify，不默认承 base</text>
+
+  <!-- shared KV/state -->
+  <rect x="300" y="1972" width="400" height="56" rx="8" fill="#fff7ed" stroke="#ea580c" stroke-width="2"/>
+  <text x="500" y="1996" text-anchor="middle" fill="#9a3412" font-size="14" font-weight="700">共享 KV / state（host buffer / mmap）</text>
+  <text x="500" y="2016" text-anchor="middle" fill="#7c2d12" font-size="12">优先共享，免每步 host↔device 搬运</text>
+
+  <!-- arrows -->
+  <path d="M430,1742 L235,1800" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arw)"/>
+  <text x="290" y="1768" fill="#475569" font-size="12">base 派发</text>
+  <path d="M570,1742 L765,1800" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arw)"/>
+  <text x="640" y="1768" fill="#475569" font-size="12">verify 派发</text>
+  <path d="M235,1920 L420,1972" fill="none" stroke="#ea580c" stroke-width="2" marker-end="url(#arw)"/>
+  <path d="M765,1920 L580,1972" fill="none" stroke="#ea580c" stroke-width="2" marker-end="url(#arw)"/>
+  <path d="M400,1860 L600,1860" fill="none" stroke="#0e7490" stroke-width="2.5" stroke-dasharray="6 4" marker-end="url(#arwTeal)"/>
+  <text x="500" y="1850" text-anchor="middle" fill="#0e7490" font-size="12" font-weight="700">hop（仅 Path B / 必要时计量）</text>
+
+  <!-- implementation principles -->
+  <text x="30" y="2110" fill="#16324f" font-size="17" font-weight="700">方案实现原理（逐条落地）</text>
+  <rect x="30" y="2122" width="940" height="4" fill="#0e7490"/>
+
+  <g font-size="13.5">
+    <rect x="30" y="2140" width="940" height="60" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+    <circle cx="58" cy="2170" r="15" fill="#0e7490"/><text x="58" y="2175" text-anchor="middle" fill="#fff" font-size="14" font-weight="700">1</text>
+    <text x="86" y="2164" fill="#0e7490" font-weight="700">双上下文隔离，不用异构图</text>
+    <text x="86" y="2186" fill="#475569" font-size="12.5">独立 GPU base ctx + 独立 NPU verify ctx + CPU router；非 GGML_OPENVINO_DEVICE=NPU,GPU（当前 HETERO 入口被拒）。</text>
+
+    <rect x="30" y="2208" width="940" height="60" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+    <circle cx="58" cy="2238" r="15" fill="#0e7490"/><text x="58" y="2243" text-anchor="middle" fill="#fff" font-size="14" font-weight="700">2</text>
+    <text x="86" y="2232" fill="#0e7490" font-weight="700">零 hop base + 行桶化 verify</text>
+    <text x="86" y="2254" fill="#475569" font-size="12.5">base decode 全路径回 GPU 零 hop；NPU 只承 m 行桶化 trunk verify，M=1 不默认开启。</text>
+
+    <rect x="30" y="2276" width="940" height="60" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+    <circle cx="58" cy="2306" r="15" fill="#0e7490"/><text x="58" y="2311" text-anchor="middle" fill="#fff" font-size="14" font-weight="700">3</text>
+    <text x="86" y="2300" fill="#0e7490" font-weight="700">trunk 视图免整份复制 + 精度拆分</text>
+    <text x="86" y="2322" fill="#475569" font-size="12.5">NPU 只载所需 trunk 视图并转 Q4_0/Q4_K；GPU 保留原 IQ 文件；不复制整份 35B 权重。</text>
+
+    <rect x="30" y="2344" width="940" height="60" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+    <circle cx="58" cy="2374" r="15" fill="#0e7490"/><text x="58" y="2379" text-anchor="middle" fill="#fff" font-size="14" font-weight="700">4</text>
+    <text x="86" y="2368" fill="#0e7490" font-weight="700">共享 KV/state + NVMe 冷数据</text>
+    <text x="86" y="2390" fill="#475569" font-size="12.5">KV/state 优先共享 host buffer / file-backed mmap；n-gram/PLE 与编译缓存放 NVMe + 热页缓存。</text>
+
+    <rect x="30" y="2412" width="940" height="60" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+    <circle cx="58" cy="2442" r="15" fill="#0e7490"/><text x="58" y="2447" text-anchor="middle" fill="#fff" font-size="14" font-weight="700">5</text>
+    <text x="86" y="2441" fill="#0e7490" font-weight="700">三方对拍 + 显式失败不静默</text>
+    <text x="86" y="2460" fill="#475569" font-size="12.5">独立 CPU/HF reference 与 GPU base 数值对拍；不支持/不一致即整条 NPU 关，不静默 fallback。</text>
+  </g>
+
+  <!-- ladder -->
+  <text x="30" y="2520" fill="#16324f" font-size="17" font-weight="700">兑现阶梯 — 每级用靶机实测换（下限 228V / 最优 288V·388H），GPU-only 是地板不是目标</text>
+  <rect x="30" y="2532" width="940" height="4" fill="#0e7490"/>
+
+  <!-- staircase -->
+  <g font-size="13">
+    <rect x="60" y="2700" width="200" height="70" rx="8" fill="#94a3b8"/>
+    <text x="160" y="2728" text-anchor="middle" fill="#fff" font-weight="700">L0 · GPU-only</text>
+    <text x="160" y="2750" text-anchor="middle" fill="#f1f5f9" font-size="12">基线 / 地板</text>
+
+    <rect x="290" y="2640" width="200" height="130" rx="8" fill="#5eead4"/>
+    <text x="390" y="2672" text-anchor="middle" fill="#134e4a" font-weight="700">L1 · GPU base</text>
+    <text x="390" y="2692" text-anchor="middle" fill="#134e4a" font-size="12">+ NPU verify 干</text>
+    <text x="390" y="2716" text-anchor="middle" fill="#0f766e" font-size="11">过 op/shape/数值门</text>
+
+    <rect x="520" y="2580" width="200" height="190" rx="8" fill="#2dd4bf"/>
+    <text x="620" y="2612" text-anchor="middle" fill="#134e4a" font-weight="700">L2 · NPU trunk base</text>
+    <text x="620" y="2632" text-anchor="middle" fill="#134e4a" font-size="12">+ GPU 专家</text>
+    <text x="620" y="2656" text-anchor="middle" fill="#0f766e" font-size="11">hop 成本过预算</text>
+
+    <rect x="750" y="2520" width="200" height="250" rx="8" fill="url(#ladder)"/>
+    <text x="850" y="2556" text-anchor="middle" fill="#fff" font-weight="700">L3 · 最优（瞄准）</text>
+    <text x="850" y="2578" text-anchor="middle" fill="#cffafe" font-size="12">NPU 干 + 融合 MoE</text>
+    <text x="850" y="2604" text-anchor="middle" fill="#a5f3fc" font-size="11">NPUW 降 MOECompressed</text>
+    <text x="850" y="2624" text-anchor="middle" fill="#a5f3fc" font-size="11">+ 数值对拍过</text>
+  </g>
+  <path d="M260,2735 L290,2705" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arw)"/>
+  <path d="M490,2675 L520,2645" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arw)"/>
+  <path d="M720,2615 L750,2585" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arw)"/>
+  <text x="500" y="2800" text-anchor="middle" fill="#64748b" font-size="12.5">前提（P0 第一项）：228V 只是下限；最优 288V / 388H 旗舰满配。NPU 配置须逐档真机枚举（NPU 4≠NPU 5），不跨 SKU / 跨代套数字。</text>
+
+  <!-- footer -->
+  <rect x="0" y="2990" width="1000" height="70" fill="#16324f"/>
+  <text x="500" y="3020" text-anchor="middle" fill="#cfe3f5" font-size="14">WangCai 2.0 · 详述图族：1 两极证据 · 2 逐张量覆盖 · 3 数据流与内存 · 4 放行门与验收 · 口径与概述一致</text>
+  <text x="500" y="3044" text-anchor="middle" fill="#7ea8cc" font-size="12">方案文档：docs/LunarLake_IntelUltra_Qwen4_NPU_GPU_整体调研评估方案.md（§2.1.2/§6/§8/§13.6）· 门控一律靶机实测 228V/288V/388H · 本机 3720 旧代只作警示</text>
+  </g>
+</svg>

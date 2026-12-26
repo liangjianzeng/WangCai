@@ -10,7 +10,7 @@
 | Windows SDK | 10.0.26100 |
 | 生成器 | Ninja |
 | CMake | 3.22.1 |
-| OpenVINO | 2026.4.1（用运行时 wheel 提供头文件 + 导入库） |
+| OpenVINO | 2026.5.1（用运行时 wheel 提供头文件 + 导入库；2026-12-25 自 2026.4.1 升级，见 CHANGELOG） |
 | llama.cpp | `abb76ab380c7f3f731e365a859fb4cc64e939bb8` |
 
 任何更新的 CMake/MSVC，只要能构建 llama.cpp 就能构建本项目。更要紧的是 llama.cpp 的钉住版本：OpenVINO
@@ -51,9 +51,17 @@ CMake 构建需要 `OpenVINOConfig.cmake`、`openvino.lib`、`openvino.dll` 和�
 **走 wheel 这条路（推荐）。** PyPI 的 wheel 里全都有：
 
 ```powershell
-pip download openvino==2026.4.1 --no-deps -d .\ovdl
-Expand-Archive .\ovdl\openvino-2026.4.1-*.whl -DestinationPath .\ov
+pip download openvino==2026.5.1 --no-deps -d .\ovdl
+Copy-Item .\ovdl\openvino-2026.5.1-*.whl .\ovdl\openvino-2026.5.1.zip   # Expand-Archive 只认 .zip
+Expand-Archive .\ovdl\openvino-2026.5.1.zip -DestinationPath .\ov
 ```
+
+注意：2026.5.x 起 wheel 只发 cp311–cp315（`requires-python >= 3.11`）。Python 3.10 及更早的机器上
+`pip download` 会报找不到发行版，改用 `pip download openvino==2026.5.1 --no-deps --only-binary=:all:
+--python-version 3.11 --platform win_amd64 -d .\ovdl`，或直接从 PyPI 文件页下载
+`openvino-2026.5.1-23908-cp311-cp311-win_amd64.whl`（sha256
+`f5a3de8eca410d150e807a40118e67331b0053e133a375dfce87dc8b7aa914fb`）。wheel 里的 Python 绑定
+（cp311 pyd）与 C++ 构建无关，CMake 只用 `cmake/` + `include/` + `libs/`。
 
 得到 `.\ov\openvino\cmake\OpenVINOConfig.cmake` 与 `.\ov\openvino\libs\{openvino.lib,openvino.dll}`。
 运行时路径里不需要 Python。

@@ -26,6 +26,43 @@ static bool is_virtual_routing_device(const std::string & device_name) {
     return has_prefix(device_name, "AUTO") || has_prefix(device_name, "MULTI") || has_prefix(device_name, "HETERO");
 }
 
+// WangCai probe arm (S13.5): opt-in pass-through for HETERO:<sub>,<sub> so OV can compile
+// a single mixed graph. Off unless GGML_OPENVINO_ALLOW_VIRTUAL=1 - default behavior unchanged.
+static bool allow_virtual_routing() {
+    const char * v = getenv("GGML_OPENVINO_ALLOW_VIRTUAL");
+    return v && v[0] == '1';
+}
+
+// validate "HETERO:A,B[,C...]" against the enumerated physical devices; true when accepted
+static bool virtual_device_acceptable(const std::string & device_name,
+                                      const std::vector<std::string> & available_devices) {
+    if (!allow_virtual_routing() || !is_virtual_routing_device(device_name)) {
+        return false;
+    }
+    const auto colon = device_name.find(':');
+    if (colon == std::string::npos) {
+        return false;  // bare HETERO/AUTO/MULTI without sub-device list: refuse
+    }
+    std::string subs = device_name.substr(colon + 1);
+    if (subs.empty()) {
+        return false;
+    }
+    size_t pos = 0;
+    while (pos <= subs.size()) {
+        const auto comma = subs.find(',', pos);
+        const auto sub   = subs.substr(pos, comma == std::string::npos ? comma : comma - pos);
+        if (sub.empty() || std::find(available_devices.begin(), available_devices.end(), sub) ==
+                               available_devices.end()) {
+            return false;  // every member must be a real enumerated device
+        }
+        if (comma == std::string::npos) {
+            break;
+        }
+        pos = comma + 1;
+    }
+    return true;
+}
+
 static std::vector<std::string> ov_enumerate_devices() {
     std::vector<std::string> result;
 
@@ -75,6 +112,9 @@ static std::string resolve_openvino_device_name(const std::vector<std::string> &
         return available("CPU") ? "CPU" : available_devices.front();
     }
     if (!available(requested)) {
+        if (virtual_device_acceptable(requested, available_devices)) {
+            return requested;
+        }
         // No fallback to CPU (easy to miss) and no GPU -> GPU.0 alias (with iGPU + dGPU, GPU.0 is often the
         // wrong one). List the devices here: --list-devices initializes this backend and would abort too.
         std::string list;
@@ -142,6 +182,9 @@ void ggml_openvino_device_config::init() {
         // Force the static (NPU-shape) compute path on any device, e.g. GGML_OPENVINO_DEVICE=CPU,
         // to test the static-shape translation without NPUW/real NPU hardware in the loop.
         "GGML_OPENVINO_FORCE_STATIC",
+        // 1 = accept GGML_OPENVINO_DEVICE=HETERO:<sub>,<sub> (also AUTO/MULTI) after validating every
+        // sub-device against the enumerated devices; default off keeps virtual routing rejected (S13.5).
+        "GGML_OPENVINO_ALLOW_VIRTUAL",
         "GGML_OPENVINO_PRINT_CGRAPH_TENSOR_ADDRESS",
         "GGML_OPENVINO_ENABLE_CACHE",
         "GGML_OPENVINO_DISABLE_CACHE",

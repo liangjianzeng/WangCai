@@ -1,0 +1,222 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1850" viewBox="0 0 1000 1850" font-family="'Microsoft YaHei','PingFang SC','Noto Sans CJK SC',sans-serif">
+  <defs>
+    <linearGradient id="hdr" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#16324f"/>
+      <stop offset="1" stop-color="#2c5f8a"/>
+    </linearGradient>
+    <marker id="arw" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#475569"/>
+    </marker>
+    <marker id="arwTeal" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#0e7490"/>
+    </marker>
+    <marker id="arwOrg" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+      <path d="M0,0 L8,3 L0,6 Z" fill="#ea580c"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="1000" height="1850" fill="#f4f7fb"/>
+
+  <!-- ===================== HEADER ===================== -->
+  <rect x="0" y="0" width="1000" height="104" fill="url(#hdr)"/>
+  <text x="500" y="44" text-anchor="middle" fill="#ffffff" font-size="27" font-weight="700">WangCai 2.0 · 详述图 3/4 — 双上下文数据流与内存</text>
+  <text x="500" y="78" text-anchor="middle" fill="#cfe3f5" font-size="16">概述图 §③ 的详述版 · 全数据流 / trunk 转换管线 / 内存与 NVMe 账 / 失败回退 · 口径与概述图一致</text>
+  <text x="500" y="97" text-anchor="middle" fill="#a5c8e4" font-size="11.5">仓库：github.com/liangjianzeng/WangCai · WangCai 2.0＝Intel Ultra（32GB UMA）NPU+iGPU 融合推理 · 目标 Qwen4-35B-A3B GSQ-RCO IQ3_XXS</text>
+
+  <!-- ===================== SECTION 1: data flow ===================== -->
+  <text x="30" y="146" fill="#16324f" font-size="22" font-weight="700">① 全数据流 — split-verify 端到端（§6.3 / §6.4）</text>
+  <rect x="30" y="158" width="360" height="4" fill="#0e7490"/>
+
+  <rect x="30" y="176" width="940" height="470" rx="12" fill="#ffffff" stroke="#94a3b8" stroke-width="1.5"/>
+
+  <!-- CPU orchestrator -->
+  <rect x="330" y="196" width="340" height="60" rx="8" fill="#15803d"/>
+  <text x="500" y="220" text-anchor="middle" fill="#fff" font-size="15" font-weight="700">CPU 编排 / 采样 / accept 账务</text>
+  <text x="500" y="242" text-anchor="middle" fill="#dcfce7" font-size="12">k=0 保底控制器 · 回退决策（关 NPU / 降 GPU-only）</text>
+
+  <!-- dispatch arrows -->
+  <path d="M400,256 L260,300" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arw)"/>
+  <text x="292" y="282" fill="#475569" font-size="12">base 派发</text>
+  <path d="M600,256 L740,300" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arw)"/>
+  <text x="648" y="282" fill="#475569" font-size="12">verify 派发</text>
+  <text x="500" y="286" text-anchor="middle" fill="#0e7490" font-size="12" font-weight="700">hop 仅 Path B / 必要时（计量）</text>
+
+  <!-- GPU base ctx -->
+  <rect x="60" y="300" width="400" height="150" rx="8" fill="#eff6ff" stroke="#2b6cb0" stroke-width="2"/>
+  <text x="80" y="328" fill="#1e40af" font-size="15" font-weight="700">GPU base ctx（Vulkan）</text>
+  <text x="80" y="354" fill="#374151" font-size="12.5">原始 IQ3_XXS 文件 · base decode 全路径零 hop</text>
+  <text x="80" y="378" fill="#374151" font-size="12.5">专家 batched GEMM（L2）· 长 KV / attention 管理</text>
+  <text x="80" y="402" fill="#374151" font-size="12.5">全模型兜底（GPU-only 地板）</text>
+  <text x="80" y="428" fill="#1e40af" font-size="12" font-weight="700">不重复开发 — 复用现有 base（§6.1）</text>
+
+  <!-- NPU verify ctx -->
+  <rect x="540" y="300" width="400" height="150" rx="8" fill="#f5f3ff" stroke="#6b46c1" stroke-width="2"/>
+  <text x="560" y="328" fill="#4c1d95" font-size="15" font-weight="700">NPU verify ctx（OpenVINO/NPUW）</text>
+  <text x="560" y="354" fill="#374151" font-size="12.5">trunk 转换视图 Q4_0/Q4_K（③转换器）</text>
+  <text x="560" y="378" fill="#374151" font-size="12.5">m 行桶化 verify M=2/4 · 静态形状 · n_seq=1</text>
+  <text x="560" y="402" fill="#374151" font-size="12.5">GDN/SSM/QSA/HC 状态 · KV 映射成本 P2 实测</text>
+  <text x="560" y="428" fill="#4c1d95" font-size="12" font-weight="700">仅 verify · M=1 不默认开启</text>
+
+  <!-- hop dashed link -->
+  <path d="M460,380 L540,380" fill="none" stroke="#0e7490" stroke-width="2.5" stroke-dasharray="6 4" marker-end="url(#arwTeal)"/>
+
+  <!-- shared KV/state -->
+  <rect x="280" y="500" width="440" height="56" rx="8" fill="#fff7ed" stroke="#ea580c" stroke-width="2"/>
+  <text x="500" y="522" text-anchor="middle" fill="#9a3412" font-size="13.5" font-weight="700">共享 KV / state（host buffer / file-backed mmap）</text>
+  <text x="500" y="542" text-anchor="middle" fill="#7c2d12" font-size="11.5">优先共享；若必须复制，单独计量一次性 vs 每 token 成本（§6.3）</text>
+
+  <!-- MTP box -->
+  <rect x="60" y="500" width="190" height="56" rx="8" fill="#eff6ff" stroke="#2b6cb0"/>
+  <text x="155" y="520" text-anchor="middle" fill="#1e40af" font-size="12" font-weight="700">MTP draft · blk.40→GPU</text>
+  <text x="155" y="540" text-anchor="middle" fill="#475569" font-size="10.5">≈0.49GB · 独立前置门（§5.1）</text>
+
+  <!-- failure box -->
+  <rect x="750" y="500" width="190" height="56" rx="8" fill="#fdecea" stroke="#c0392b"/>
+  <text x="845" y="520" text-anchor="middle" fill="#c0392b" font-size="12" font-weight="700">Stop → 整条 NPU verify 关</text>
+  <text x="845" y="540" text-anchor="middle" fill="#7f1d1d" font-size="10.5">降 GPU base · 不静默 fallback</text>
+
+  <!-- ctx → KV arrows -->
+  <path d="M260,450 L380,500" fill="none" stroke="#ea580c" stroke-width="2" marker-end="url(#arwOrg)"/>
+  <path d="M740,450 L620,500" fill="none" stroke="#ea580c" stroke-width="2" marker-end="url(#arwOrg)"/>
+  <path d="M155,450 L155,500" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arw)"/>
+  <path d="M845,450 L845,500" fill="none" stroke="#c0392b" stroke-width="2" stroke-dasharray="5 4" marker-end="url(#arw)"/>
+
+  <!-- in-container notes -->
+  <text x="50" y="596" fill="#475569" font-size="12">开启条件（§2.1.1）：实际 verify 行数 M≥2 · NPU 全图覆盖 · 数值对拍 · hop/KV 成本与内存门全部通过。</text>
+  <text x="50" y="618" fill="#475569" font-size="12">不默认启用（§6.4）：NPU trunk base（hop 成本过后才评估）· NPU prefill＋GPU decode（探针项）· 单一异构图（HETERO 入口被拒）。</text>
+
+  <!-- ===================== SECTION 2: conversion pipeline ===================== -->
+  <text x="30" y="696" fill="#16324f" font-size="22" font-weight="700">② NPU trunk 转换管线 — 从 canonical GGUF 到放行 / 关闭（§6.2 / 自研③）</text>
+  <rect x="30" y="708" width="360" height="4" fill="#0e7490"/>
+
+  <g font-size="10.5">
+    <rect x="30" y="726" width="142" height="120" rx="8" fill="#eff6ff" stroke="#2b6cb0" stroke-width="1.5"/>
+    <text x="101" y="750" text-anchor="middle" fill="#1e40af" font-size="12.5" font-weight="700">1 · canonical GGUF</text>
+    <text x="101" y="774" text-anchor="middle" fill="#374151">文件 backing mmap</text>
+    <text x="101" y="792" text-anchor="middle" fill="#374151">共享页面</text>
+    <text x="101" y="810" text-anchor="middle" fill="#64748b">不做权重复制</text>
+    <text x="101" y="830" text-anchor="middle" fill="#64748b">（§7.2 规则1）</text>
+
+    <rect x="188" y="726" width="142" height="120" rx="8" fill="#eff6ff" stroke="#2b6cb0" stroke-width="1.5"/>
+    <text x="259" y="750" text-anchor="middle" fill="#1e40af" font-size="12.5" font-weight="700">2 · trunk 提取</text>
+    <text x="259" y="774" text-anchor="middle" fill="#374151">只载 542 trunk</text>
+    <text x="259" y="792" text-anchor="middle" fill="#374151">不复制整份 35B</text>
+    <text x="259" y="810" text-anchor="middle" fill="#64748b">专家留 GPU</text>
+    <text x="259" y="830" text-anchor="middle" fill="#64748b">（§7.2 规则2）</text>
+
+    <rect x="346" y="726" width="142" height="120" rx="8" fill="#f5f3ff" stroke="#6b46c1" stroke-width="1.5"/>
+    <text x="417" y="750" text-anchor="middle" fill="#4c1d95" font-size="12.5" font-weight="700">3 · IQ→Q4 转换</text>
+    <text x="417" y="774" text-anchor="middle" fill="#374151">IQ3_XXS 等→</text>
+    <text x="417" y="792" text-anchor="middle" fill="#374151">Q4_0 / Q4_K</text>
+    <text x="417" y="810" text-anchor="middle" fill="#64748b">OV NPU 无 IQ 内核</text>
+    <text x="417" y="830" text-anchor="middle" fill="#64748b">自研③ · 140 张量</text>
+
+    <rect x="504" y="726" width="142" height="120" rx="8" fill="#f5f3ff" stroke="#6b46c1" stroke-width="1.5"/>
+    <text x="575" y="750" text-anchor="middle" fill="#4c1d95" font-size="12.5" font-weight="700">4 · OV IR / NPUW</text>
+    <text x="575" y="774" text-anchor="middle" fill="#374151">编译缓存放 NVMe</text>
+    <text x="575" y="792" text-anchor="middle" fill="#374151">按配置隔离</text>
+    <text x="575" y="810" text-anchor="middle" fill="#64748b">先单线程编译</text>
+    <text x="575" y="830" text-anchor="middle" fill="#64748b">限 MoE pool/async</text>
+
+    <rect x="662" y="726" width="142" height="120" rx="8" fill="#fff7ed" stroke="#ea580c" stroke-width="1.5"/>
+    <text x="733" y="750" text-anchor="middle" fill="#9a3412" font-size="12.5" font-weight="700">5 · 三方数值对拍</text>
+    <text x="733" y="774" text-anchor="middle" fill="#374151">CPU/HF reference</text>
+    <text x="733" y="792" text-anchor="middle" fill="#374151">＋ GPU base</text>
+    <text x="733" y="810" text-anchor="middle" fill="#64748b">temp=0 · 固定 seed</text>
+    <text x="733" y="830" text-anchor="middle" fill="#64748b">NODEDUMP 真形状</text>
+
+    <rect x="820" y="726" width="142" height="120" rx="8" fill="#e6f6ec" stroke="#1c7c3c" stroke-width="1.5"/>
+    <text x="891" y="750" text-anchor="middle" fill="#1c7c3c" font-size="12.5" font-weight="700">6 · 放行 / 关闭</text>
+    <text x="891" y="774" text-anchor="middle" fill="#374151">一致 → 放行 verify</text>
+    <text x="891" y="792" text-anchor="middle" fill="#374151">不一致/不支持</text>
+    <text x="891" y="810" text-anchor="middle" fill="#c0392b">→ 整条 NPU verify 关</text>
+    <text x="891" y="830" text-anchor="middle" fill="#64748b">记 unsupported 清单</text>
+  </g>
+  <path d="M172,786 L186,786" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arw)"/>
+  <path d="M330,786 L344,786" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arw)"/>
+  <path d="M488,786 L502,786" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arw)"/>
+  <path d="M646,786 L660,786" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arw)"/>
+  <path d="M804,786 L818,786" fill="none" stroke="#475569" stroke-width="2" marker-end="url(#arw)"/>
+
+  <text x="30" y="876" fill="#475569" font-size="12">自研边界（§5.3）：fp 档 413 与 K 档 358 靠已注册原语表达（复用＋实测）；自研集中在 ①4-bit 图编译 ②融合 MoE ③IQ→Q4 转换器 ④SSM/indexer 动态形状。</text>
+
+  <!-- ===================== SECTION 3: memory accounting ===================== -->
+  <text x="30" y="926" fill="#16324f" font-size="22" font-weight="700">③ 内存与 NVMe 账 — 32GB UMA 用户实测口径（§7 / §2.2）</text>
+  <rect x="30" y="938" width="360" height="4" fill="#0e7490"/>
+
+  <g font-size="12">
+    <rect x="30" y="956" width="940" height="34" rx="6" fill="#16324f"/>
+    <text x="46" y="979" fill="#fff" font-weight="700">项目</text>
+    <text x="230" y="979" fill="#fff" font-weight="700">计量口径与规则</text>
+    <text x="860" y="979" fill="#fff" font-weight="700">出处</text>
+
+    <rect x="30" y="990" width="940" height="46" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="46" y="1008" fill="#16324f" font-weight="700">主 shard IQ3_XXS</text>
+    <text x="46" y="1026" fill="#475569" font-size="11">15.54GB · 3.2490 bpw · canonical GGUF，优先文件 backing mmap 共享页面</text>
+    <text x="860" y="1017" fill="#64748b" font-size="11">§5.1/§7.2-1</text>
+
+    <rect x="30" y="1036" width="940" height="46" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="46" y="1054" fill="#16324f" font-weight="700">NPU trunk 视图</text>
+    <text x="46" y="1072" fill="#475569" font-size="11">542 张量转换副本；后端无法共享时允许少量副本，但单独计量并进内存门</text>
+    <text x="860" y="1063" fill="#64748b" font-size="11">§6.2/§7.2-3</text>
+
+    <rect x="30" y="1082" width="940" height="46" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="46" y="1100" fill="#16324f" font-weight="700">KV / state</text>
+    <text x="46" y="1118" fill="#475569" font-size="11">优先共享 host buffer / mmap；若必须复制，计量一次性映射 vs 每 token 成本</text>
+    <text x="860" y="1109" fill="#64748b" font-size="11">§6.3/§7.2</text>
+
+    <rect x="30" y="1128" width="940" height="46" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="46" y="1146" fill="#16324f" font-weight="700">NPUW 编译缓存</text>
+    <text x="46" y="1164" fill="#475569" font-size="11">放 NVMe 按配置隔离；先单线程编译、限制 MoE pool/async；Windows 不依赖 spill 目录忽略行为</text>
+    <text x="860" y="1155" fill="#64748b" font-size="11">§7.2-4/5</text>
+
+    <rect x="30" y="1174" width="940" height="46" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="46" y="1192" fill="#16324f" font-weight="700">n-gram 第二 shard</text>
+    <text x="46" y="1210" fill="#475569" font-size="11">BF16 ≈40.96GB / Q8_0 ≈21.76GB；NVMe mmap＋热页缓存，不常驻整表；cold/warm A/B 记录但不首版阻断</text>
+    <text x="860" y="1201" fill="#64748b" font-size="11">§5.1/§7.3</text>
+
+    <rect x="30" y="1220" width="940" height="46" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="46" y="1238" fill="#16324f" font-weight="700">blk.40 MTP</text>
+    <text x="46" y="1256" fill="#475569" font-size="11">≈0.49GB · Q4_K 矩阵＋F32 norms；能否打包 draft 是独立前置门（§5.1），不可用先关 spec 保留 base</text>
+    <text x="860" y="1247" fill="#64748b" font-size="11">§5.1/§5.2</text>
+
+    <rect x="30" y="1266" width="940" height="46" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="46" y="1284" fill="#16324f" font-weight="700">第二 ctx 额外占用</text>
+    <text x="46" y="1302" fill="#475569" font-size="11">真机记录；不预设热权重≤10GB、编译峰值≤5GB 等未经实测的硬上限</text>
+    <text x="860" y="1293" fill="#64748b" font-size="11">§7.1</text>
+
+    <rect x="30" y="1312" width="940" height="46" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="46" y="1330" fill="#16324f" font-weight="700">容量判定</text>
+    <text x="46" y="1348" fill="#475569" font-size="11">32GB UMA 按用户实测口径视为足够；不以"32GB 不够"反推量化或架构</text>
+    <text x="860" y="1339" fill="#64748b" font-size="11">§2.2/§7.1</text>
+  </g>
+
+  <text x="30" y="1388" fill="#475569" font-size="12">真机记录（§7.1）：模型文件大小 · RSS peak · MemAvailable · NPU 编译峰值 · KV/state 与第二 ctx 额外占用。重点是避免完整权重重复、控制编译峰值，而非预设容量不足。</text>
+
+  <!-- ===================== SECTION 4: failure & fallback ===================== -->
+  <text x="30" y="1438" fill="#16324f" font-size="22" font-weight="700">④ 失败与回退 — 显式 Stop · 不静默 fallback（§8 / §9）</text>
+  <rect x="30" y="1450" width="360" height="4" fill="#c0392b"/>
+
+  <g font-size="12">
+    <rect x="30" y="1468" width="940" height="64" rx="8" fill="#fdecea" stroke="#c0392b" stroke-width="1.5"/>
+    <text x="50" y="1492" fill="#c0392b" font-size="13" font-weight="700">P2 Stop — NPU verify 可移植性</text>
+    <text x="50" y="1514" fill="#7f1d1d" font-size="11.5">任何数值错 · 状态错 · hop 成本超预算 · OOM → 整条 NPU verify 关闭；unsupported op 清单照录，不静默 fallback。</text>
+
+    <rect x="30" y="1540" width="940" height="64" rx="8" fill="#fdecea" stroke="#c0392b" stroke-width="1.5"/>
+    <text x="50" y="1564" fill="#c0392b" font-size="13" font-weight="700">P3 Stop — 端到端 split-verify</text>
+    <text x="50" y="1586" fill="#7f1d1d" font-size="11.5">S&lt;1 · 质量下降 · 接受率过低 · 内存压力致页缓存抖动 → 退回 GPU base；门线预注册，不沿用其他平台的性能数字或 hop 成本。</text>
+
+    <rect x="30" y="1612" width="940" height="64" rx="8" fill="#fff7ed" stroke="#ea580c" stroke-width="1.5"/>
+    <text x="50" y="1636" fill="#9a3412" font-size="13" font-weight="700">P4 — 生产降档与 MTP 门</text>
+    <text x="50" y="1658" fill="#7c2d12" font-size="11.5">混合路线劣于现有 GPU base → 生产配置自动降 GPU-only；MTP 仅接受率与成本都通过才开启；异步重叠只用于跨 token/批吞吐，不承诺单 token 残差链延迟改善。</text>
+  </g>
+
+  <rect x="30" y="1684" width="940" height="64" rx="8" fill="#ecfeff" stroke="#0e7490" stroke-width="2"/>
+  <text x="50" y="1708" fill="#0e7490" font-size="13" font-weight="700">止损总则（§9）</text>
+  <text x="50" y="1730" fill="#155e75" font-size="11.5">NPU 任一环节失败或成本超预算 → 关 NPU verify · S&lt;1 或质量不达标 → 退 GPU base · OOM → 降 chunk/pool/ctx（而非默认"32GB 不够"）</text>
+
+  <!-- footer -->
+  <rect x="0" y="1780" width="1000" height="70" fill="#16324f"/>
+  <text x="500" y="1810" text-anchor="middle" fill="#cfe3f5" font-size="14">WangCai 2.0 · 详述图 3/4 双上下文数据流与内存 · 概述图 §③ 详述 · 口径与概述图一致</text>
+  <text x="500" y="1834" text-anchor="middle" fill="#7ea8cc" font-size="12">详述图族（同目录）：1 两极证据 · 2 逐张量后端覆盖 · 3 双上下文数据流与内存 · 4 阶梯放行门与验收 · 口径与概述图一致</text>
+</svg>

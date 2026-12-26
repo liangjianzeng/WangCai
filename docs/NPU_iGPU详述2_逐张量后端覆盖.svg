@@ -1,0 +1,218 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="2560" viewBox="0 0 1000 2560" font-family="'Microsoft YaHei','PingFang SC','Noto Sans CJK SC',sans-serif">
+  <defs>
+    <linearGradient id="hdr" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#16324f"/>
+      <stop offset="1" stop-color="#2c5f8a"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="0" y="0" width="1000" height="2560" fill="#f4f7fb"/>
+
+  <!-- ===================== HEADER ===================== -->
+  <rect x="0" y="0" width="1000" height="104" fill="url(#hdr)"/>
+  <text x="500" y="44" text-anchor="middle" fill="#ffffff" font-size="27" font-weight="700">WangCai 2.0 · 详述图 2/4 — 逐张量后端覆盖（911 张量）</text>
+  <text x="500" y="78" text-anchor="middle" fill="#cfe3f5" font-size="16">概述图 §② 的详述版 · 三档归类 + 族×后端矩阵 + 自研四项波及 + 阶梯计数 · 源＝docs/Qwen4-35B-A3B-IQ3_XXS-backend-coverage.csv</text>
+  <text x="500" y="97" text-anchor="middle" fill="#a5c8e4" font-size="11.5">仓库：github.com/liangjianzeng/WangCai · WangCai 2.0＝Intel Ultra（32GB UMA）NPU+iGPU 融合推理 · 目标 Qwen4-35B-A3B GSQ-RCO IQ3_XXS</text>
+
+  <!-- ===================== SECTION 1: tiers ===================== -->
+  <text x="30" y="146" fill="#16324f" font-size="22" font-weight="700">① 三档归类 — 决定算子支持性（IQ3_XXS 主 shard，911 张量）</text>
+  <rect x="30" y="158" width="360" height="4" fill="#2c5f8a"/>
+
+  <g font-size="13">
+    <rect x="30" y="176" width="940" height="104" rx="10" fill="#ffffff" stroke="#1c7c3c" stroke-width="2"/>
+    <text x="46" y="202" fill="#1c7c3c" font-size="15" font-weight="700">fp 档 ＝ 413（BF16 78 + F32 335）</text>
+    <text x="46" y="226" fill="#374151" font-size="12">norms / router gate / embedding / nextn-norms / ssm 参数。任何后端都支持，不是瓶颈。</text>
+    <text x="46" y="250" fill="#64748b" font-size="12">但 BF16 分量有 NPU 调度约束（§5.2）→ 逐张量归属仍按族规则走，见 ② 矩阵。</text>
+
+    <rect x="30" y="292" width="940" height="104" rx="10" fill="#ffffff" stroke="#2b6cb0" stroke-width="2"/>
+    <text x="46" y="318" fill="#2b6cb0" font-size="15" font-weight="700">K-quant / 8-bit 档 ＝ 358（Q4_K 31 + Q5_K 37 + Q6_K 10 + Q8_0 280）</text>
+    <text x="46" y="342" fill="#374151" font-size="12">shared expert / hc / ssm_out / attn_output 等。llama.cpp 与 OV 均广支持；NPU 上 8-bit 无障碍（§5.3）。</text>
+    <text x="46" y="366" fill="#64748b" font-size="12">blk.40（MTP）的 K-quant 分量随 MTP 独立门走（§5.1），不随族规则上 NPU。</text>
+
+    <rect x="30" y="408" width="940" height="104" rx="10" fill="#ffffff" stroke="#6b46c1" stroke-width="2"/>
+    <text x="46" y="434" fill="#6b46c1" font-size="15" font-weight="700">IQ block-quant 档 ＝ 140（IQ1_M 2 + IQ2_S 22 + IQ2_XS 9 + IQ2_XXS 11 + IQ3_S 66 + IQ3_XXS 10 + IQ4_XS 20）</text>
+    <text x="46" y="458" fill="#374151" font-size="12">routed experts 主体（120）+ 部分干路 IQ4_XS（20）。OV NPU 无 IQ 提取内核 → 转 Q4_0/Q4_K 视图（③）或留 GPU。</text>
+    <text x="46" y="482" fill="#64748b" font-size="12">不静默降级（§5.2）；IQ4_XS 走 OV 原生 dequant 路径可避开 ① 引擎 u4 失败。</text>
+  </g>
+
+  <!-- ===================== SECTION 2: matrix ===================== -->
+  <text x="30" y="556" fill="#16324f" font-size="22" font-weight="700">② 族 × 后端矩阵 — 20 族 911 张量的 L2 / L3 归属（L0 全 GPU；L1＝L2 的 NPU 族记 GPU+verify）</text>
+  <rect x="30" y="568" width="360" height="4" fill="#0e7490"/>
+
+  <g font-size="12">
+    <rect x="30" y="586" width="940" height="32" rx="6" fill="#16324f"/>
+    <text x="46" y="607" fill="#fff" font-weight="700">张量族</text>
+    <text x="330" y="607" fill="#fff" font-weight="700">数量</text>
+    <text x="400" y="607" fill="#fff" font-weight="700">档</text>
+    <text x="500" y="607" fill="#fff" font-weight="700">L2 后端</text>
+    <text x="620" y="607" fill="#fff" font-weight="700">L3 后端（目标）</text>
+    <text x="770" y="607" fill="#fff" font-weight="700">条件 / 门</text>
+
+    <rect x="30" y="618" width="940" height="30" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="46" y="638" fill="#374151">token_embd</text><text x="330" y="638" fill="#374151">1</text><text x="400" y="638" fill="#374151">fp</text>
+    <text x="500" y="638" fill="#2b6cb0" font-weight="700">GPU</text><text x="620" y="638" fill="#2b6cb0" font-weight="700">GPU</text><text x="770" y="638" fill="#64748b">BF16 不上 NPU；lookup 低成本</text>
+
+    <rect x="30" y="648" width="940" height="30" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="46" y="668" fill="#374151">lm_head</text><text x="330" y="668" fill="#374151">1</text><text x="400" y="668" fill="#374151">K8</text>
+    <text x="500" y="668" fill="#6b46c1" font-weight="700">NPU</text><text x="620" y="668" fill="#6b46c1" font-weight="700">NPU</text><text x="770" y="668" fill="#64748b">logits→sampler 在 CPU（§6.3）</text>
+
+    <rect x="30" y="678" width="940" height="30" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="46" y="698" fill="#374151">output_hc</text><text x="330" y="698" fill="#374151">3</text><text x="400" y="698" fill="#374151">fp</text>
+    <text x="500" y="698" fill="#2b6cb0" font-weight="700">GPU×2+NPU×1</text><text x="620" y="698" fill="#2b6cb0" font-weight="700">GPU×2+NPU×1</text><text x="770" y="698" fill="#64748b">按 dtype 拆：BF16 留 / F32 norm 上</text>
+
+    <rect x="30" y="708" width="940" height="30" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="46" y="728" fill="#374151">attn_qkv_gate（GDN 融合 QKV+gate）</text><text x="330" y="728" fill="#374151">30</text><text x="400" y="728" fill="#374151">K8/IQ</text>
+    <text x="500" y="728" fill="#6b46c1" font-weight="700">NPU</text><text x="620" y="728" fill="#6b46c1" font-weight="700">NPU</text><text x="770" y="728" fill="#64748b">IQ4_XS×10 需③视图；形状 P2 实测</text>
+
+    <rect x="30" y="738" width="940" height="30" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="46" y="758" fill="#374151">attn_q</text><text x="330" y="758" fill="#374151">10</text><text x="400" y="758" fill="#374151">K8/IQ</text>
+    <text x="500" y="758" fill="#6b46c1" font-weight="700">NPU</text><text x="620" y="758" fill="#6b46c1" font-weight="700">NPU</text><text x="770" y="758" fill="#64748b">IQ4_XS×6 需③视图</text>
+
+    <rect x="30" y="768" width="940" height="30" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="46" y="788" fill="#374151">attn_k / attn_v</text><text x="330" y="788" fill="#374151">10+10</text><text x="400" y="788" fill="#374151">fp</text>
+    <text x="500" y="788" fill="#2b6cb0" font-weight="700">GPU</text><text x="620" y="788" fill="#2b6cb0" font-weight="700">GPU</text><text x="770" y="788" fill="#64748b">BF16 留 GPU；F32 转换仅候选</text>
+
+    <rect x="30" y="798" width="940" height="30" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="46" y="818" fill="#374151">attn_output</text><text x="330" y="818" fill="#374151">10</text><text x="400" y="818" fill="#374151">K8</text>
+    <text x="500" y="818" fill="#6b46c1" font-weight="700">NPU</text><text x="620" y="818" fill="#6b46c1" font-weight="700">NPU</text><text x="770" y="818" fill="#64748b">—</text>
+
+    <rect x="30" y="828" width="940" height="30" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="46" y="848" fill="#374151">attn_norm（q/k norm）</text><text x="330" y="848" fill="#374151">20</text><text x="400" y="848" fill="#374151">fp</text>
+    <text x="500" y="848" fill="#6b46c1" font-weight="700">NPU</text><text x="620" y="848" fill="#6b46c1" font-weight="700">NPU</text><text x="770" y="848" fill="#64748b">RMS_NORM 已注册</text>
+
+    <rect x="30" y="858" width="940" height="30" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="46" y="878" fill="#374151">qsa_indexer</text><text x="330" y="878" fill="#374151">40</text><text x="400" y="878" fill="#374151">fp</text>
+    <text x="500" y="878" fill="#2b6cb0" font-weight="700">GPU</text><text x="620" y="878" fill="#2b6cb0" font-weight="700">GPU</text><text x="770" y="878" fill="#64748b">④候选；top-k/动态行痛点（§5.3）</text>
+
+    <rect x="30" y="888" width="940" height="30" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="46" y="908" fill="#374151">ssm_core（conv/state/gate）</text><text x="330" y="908" fill="#374151">150</text><text x="400" y="908" fill="#374151">fp</text>
+    <text x="500" y="908" fill="#2b6cb0" font-weight="700">GPU</text><text x="620" y="908" fill="#2b6cb0" font-weight="700">GPU</text><text x="770" y="908" fill="#64748b">④候选；state_size=128/conv 动态形状</text>
+
+    <rect x="30" y="918" width="940" height="30" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="46" y="938" fill="#374151">ssm_out</text><text x="330" y="938" fill="#374151">30</text><text x="400" y="938" fill="#374151">K8/IQ</text>
+    <text x="500" y="938" fill="#6b46c1" font-weight="700">NPU</text><text x="620" y="938" fill="#6b46c1" font-weight="700">NPU</text><text x="770" y="938" fill="#64748b">IQ4_XS×4 需③视图</text>
+
+    <rect x="30" y="948" width="940" height="30" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="46" y="968" fill="#374151">router_gate / shexp_gate</text><text x="330" y="968" fill="#374151">40+40</text><text x="400" y="968" fill="#374151">fp</text>
+    <text x="500" y="968" fill="#6b46c1" font-weight="700">NPU</text><text x="620" y="968" fill="#6b46c1" font-weight="700">NPU</text><text x="770" y="968" fill="#64748b">top-8 经 ARGSORT；hop P2/P3 实测</text>
+
+    <rect x="30" y="978" width="940" height="30" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="46" y="998" fill="#374151">shared_expert</text><text x="330" y="998" fill="#374151">120</text><text x="400" y="998" fill="#374151">K8</text>
+    <text x="500" y="998" fill="#6b46c1" font-weight="700">NPU</text><text x="620" y="998" fill="#6b46c1" font-weight="700">NPU</text><text x="770" y="998" fill="#64748b">稠密干路（§5.3 K 档）</text>
+
+    <rect x="30" y="1008" width="940" height="30" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="46" y="1028" fill="#374151" font-weight="700">moe_experts（routed）</text><text x="330" y="1028" fill="#374151">120</text><text x="400" y="1028" fill="#374151">IQ</text>
+    <text x="500" y="1028" fill="#2b6cb0" font-weight="700">GPU</text><text x="620" y="1028" fill="#6b46c1" font-weight="700">NPU</text><text x="770" y="1028" fill="#64748b">②融合 MoE+③视图；不过退回 L2</text>
+
+    <rect x="30" y="1038" width="940" height="30" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="46" y="1058" fill="#374151">hyperconn（hc 6 族）</text><text x="330" y="1058" fill="#374151">240</text><text x="400" y="1058" fill="#374151">fp/K8</text>
+    <text x="500" y="1058" fill="#6b46c1" font-weight="700">NPU</text><text x="620" y="1058" fill="#6b46c1" font-weight="700">NPU</text><text x="770" y="1058" fill="#64748b">＞8 平面和 ADD 边界；4 流 P2 实测</text>
+
+    <rect x="30" y="1068" width="940" height="30" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="46" y="1088" fill="#374151">ple（主 shard 投影）</text><text x="330" y="1088" fill="#374151">6</text><text x="400" y="1088" fill="#374151">fp</text>
+    <text x="500" y="1088" fill="#2b6cb0" font-weight="700">GPU</text><text x="620" y="1088" fill="#2b6cb0" font-weight="700">GPU</text><text x="770" y="1088" fill="#64748b">主成本＝NVMe n-gram 表查找（§7.3）</text>
+
+    <rect x="30" y="1098" width="940" height="30" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="46" y="1118" fill="#374151">mtp_block（blk.40）/ mtp_head</text><text x="330" y="1118" fill="#374151">24+6</text><text x="400" y="1118" fill="#374151">fp/K8</text>
+    <text x="500" y="1118" fill="#2b6cb0" font-weight="700">GPU</text><text x="620" y="1118" fill="#2b6cb0" font-weight="700">GPU</text><text x="770" y="1118" fill="#64748b">§5.1 MTP 独立门；P4 接受率+成本过才开</text>
+  </g>
+
+  <!-- ===================== SECTION 3: hard rules ===================== -->
+  <text x="30" y="1176" fill="#16324f" font-size="22" font-weight="700">③ 五条硬规则（矩阵的生成逻辑，覆盖表 notes 列逐张量可查）</text>
+  <rect x="30" y="1188" width="360" height="4" fill="#0e7490"/>
+
+  <g font-size="13">
+    <rect x="30" y="1206" width="940" height="44" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="46" y="1233" fill="#0e7490" font-weight="700">R1 · BF16 → GPU</text>
+    <text x="240" y="1233" fill="#475569" font-size="12">NPU 调度默认不支持 BF16（§5.2）；F32 转换上 NPU 仅列候选，成本收益实测后再议。</text>
+
+    <rect x="30" y="1258" width="940" height="44" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="46" y="1285" fill="#0e7490" font-weight="700">R2 · IQ 档 → ③ 视图或 GPU</text>
+    <text x="240" y="1285" fill="#475569" font-size="12">OV NPU 无 IQ 提取内核；转 Q4_0/Q4_K 视图（OV 原生 dequant，避开①）或留 GPU，不静默降级。</text>
+
+    <rect x="30" y="1310" width="940" height="44" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="46" y="1337" fill="#0e7490" font-weight="700">R3 · blk.40 MTP → GPU</text>
+    <text x="240" y="1337" fill="#475569" font-size="12">30 张量整块随 draft 上下文；§5.1 独立前置门；P4 接受率+成本双过才开启。</text>
+
+    <rect x="30" y="1362" width="940" height="44" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="46" y="1389" fill="#0e7490" font-weight="700">R4 · n-gram/PLE 大表 → NVMe</text>
+    <text x="240" y="1389" fill="#475569" font-size="12">另 shard（BF16 ≈40.96GB / Q8_0 ≈21.76GB）NVMe mmap + 热页缓存；不在 911 行内（§7.3）。</text>
+
+    <rect x="30" y="1414" width="940" height="44" rx="8" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="46" y="1441" fill="#0e7490" font-weight="700">R5 · CPU＝0（主 shard）</text>
+    <text x="240" y="1441" fill="#475569" font-size="12">sampler/accept 账务在 CPU（§6.3）但无权重张量；n-gram 大表属另 shard——911 行内无 CPU 归属。</text>
+  </g>
+
+  <!-- ===================== SECTION 4: self-dev ===================== -->
+  <text x="30" y="1506" fill="#16324f" font-size="22" font-weight="700">④ 自研四项波及面 — 其余靠已注册原语「复用+实测」</text>
+  <rect x="30" y="1518" width="360" height="4" fill="#0e7490"/>
+
+  <g font-size="12.5">
+    <rect x="30" y="1536" width="460" height="120" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="2"/>
+    <text x="46" y="1562" fill="#9a3412" font-size="14" font-weight="700">① 4-bit 图编译 — 回退风险</text>
+    <text x="46" y="1586" fill="#7c2d12">u4 UnrollPermuteDMA 失败（OV 原生 u4 dequant 过而引擎图不过）。</text>
+    <text x="46" y="1608" fill="#7c2d12">直接波及＝0：③ 视图走 OV 原生 dequant 时①仅回退风险。</text>
+    <text x="46" y="1630" fill="#7c2d12">证据：tmp/npu_u4_probe.py / run_era256_npu.log（host 3720 旧代）。</text>
+
+    <rect x="510" y="1536" width="460" height="120" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="2"/>
+    <text x="526" y="1562" fill="#9a3412" font-size="14" font-weight="700">② 融合 MoE top-8 挂 NPU — 120 张量</text>
+    <text x="526" y="1586" fill="#7c2d12">MOECompressed / MOE_NPU；＞8 平面和被拒（ggml-openvino.cpp:1436）。</text>
+    <text x="526" y="1608" fill="#7c2d12">top-8 恰在边界；L3 前提；不通过退回 L2（专家留 GPU）。</text>
+    <text x="526" y="1630" fill="#7c2d12">OV 2026.5.1 NPUW MOECompressed 已有入口，数值对拍待靶机。</text>
+
+    <rect x="30" y="1668" width="460" height="120" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="2"/>
+    <text x="46" y="1694" fill="#9a3412" font-size="14" font-weight="700">③ IQ→Q4_0/Q4_K 转换器 — 140 张量</text>
+    <text x="46" y="1718" fill="#7c2d12">120 专家档 + 20 IQ4_XS 干路（attn_q 6/qkv_gate 10/ssm_out 4）。</text>
+    <text x="46" y="1740" fill="#7c2d12">OV NPU 无 IQ 提取；转换视图是 L1→L2 交付的一部分（§6.2）。</text>
+    <text x="46" y="1762" fill="#7c2d12">转换后须与 CPU/HF reference + GPU base 数值对拍（§6.2）。</text>
+
+    <rect x="510" y="1668" width="460" height="120" rx="10" fill="#fff7ed" stroke="#ea580c" stroke-width="2"/>
+    <text x="526" y="1694" fill="#9a3412" font-size="14" font-weight="700">④ SSM/indexer 动态形状 — 190 张量</text>
+    <text x="526" y="1718" fill="#7c2d12">ssm_core 150（state_size=128/conv 动态）+ indexer 40（top-k 动态行）。</text>
+    <text x="526" y="1740" fill="#7c2d12">当前留 GPU（§5.3 倾向）；④ 攻关过则上探 NPU——L3 最大 GPU 块。</text>
+    <text x="526" y="1762" fill="#7c2d12">SSM_CONV:99 / GATED_DELTA_NET:100 / ARGSORT:60 已注册≠NPU 可用。</text>
+  </g>
+
+  <!-- ===================== SECTION 5: ladder counts ===================== -->
+  <text x="30" y="1836" fill="#16324f" font-size="22" font-weight="700">⑤ 阶梯后端计数 — 与概述图阶梯框、方案 §8 P1 摘要表同源</text>
+  <rect x="30" y="1848" width="360" height="4" fill="#0e7490"/>
+
+  <g font-size="13">
+    <rect x="30" y="1866" width="940" height="32" rx="6" fill="#16324f"/>
+    <text x="46" y="1887" fill="#fff" font-weight="700">阶梯</text>
+    <text x="400" y="1887" fill="#fff" font-weight="700">NPU</text>
+    <text x="520" y="1887" fill="#fff" font-weight="700">GPU</text>
+    <text x="640" y="1887" fill="#fff" font-weight="700">CPU</text>
+    <text x="740" y="1887" fill="#fff" font-weight="700">说明</text>
+
+    <rect x="30" y="1898" width="940" height="34" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="46" y="1920" fill="#374151" font-weight="700">L0 GPU-only 地板</text>
+    <text x="400" y="1920" fill="#374151">0</text><text x="520" y="1920" fill="#374151">911</text><text x="640" y="1920" fill="#374151">0</text>
+    <text x="740" y="1920" fill="#64748b" font-size="12">Vulkan base 对照臂（§6.1）</text>
+
+    <rect x="30" y="1932" width="940" height="34" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="46" y="1954" fill="#374151" font-weight="700">L1 GPU base＋NPU verify 干</text>
+    <text x="400" y="1954" fill="#374151">542（verify 视图）</text><text x="520" y="1954" fill="#374151">911（base）</text><text x="640" y="1954" fill="#374151">0</text>
+    <text x="740" y="1954" fill="#64748b" font-size="12">干路双驻留，副本成本单独计量（§7.2）</text>
+
+    <rect x="30" y="1966" width="940" height="34" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="46" y="1988" fill="#374151" font-weight="700">L2 NPU trunk base＋GPU experts</text>
+    <text x="400" y="1988" fill="#6b46c1" font-weight="700">542</text><text x="520" y="1988" fill="#2b6cb0" font-weight="700">369</text><text x="640" y="1988" fill="#374151">0</text>
+    <text x="740" y="1988" fill="#64748b" font-size="12">专家腿留 GPU batched GEMM（§6.3）</text>
+
+    <rect x="30" y="2000" width="940" height="34" fill="#ecfeff" stroke="#0e7490" stroke-width="2"/>
+    <text x="46" y="2022" fill="#0e7490" font-weight="700">L3 NPU trunk＋融合 MoE（目标）</text>
+    <text x="400" y="2022" fill="#0e7490" font-weight="700">662</text><text x="520" y="2022" fill="#2b6cb0" font-weight="700">249</text><text x="640" y="2022" fill="#374151">0</text>
+    <text x="740" y="2022" fill="#64748b" font-size="12">专家档 120→NPU 需②③；不过退回 L2</text>
+  </g>
+
+  <rect x="30" y="2060" width="940" height="86" rx="8" fill="#fff7ed" stroke="#ea580c"/>
+  <text x="50" y="2086" fill="#9a3412" font-size="13" font-weight="700">复跑与自检</text>
+  <text x="50" y="2108" fill="#7c2d12" font-size="12">生成器 tools/backend_coverage.py 对 ModelScope 仓库 tensor-allocation/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS.rco-allocation.txt 可复跑。</text>
+  <text x="50" y="2130" fill="#7c2d12" font-size="12">自检＝911 行 / 类型直方图（§5.3 十三个计数）/ blk.40＝30 全对齐；清单不含 n-gram 表（"第二 shard"＝n-gram，落 ngram/ 目录）。</text>
+
+  <!-- footer -->
+  <rect x="0" y="2490" width="1000" height="70" fill="#16324f"/>
+  <text x="500" y="2520" text-anchor="middle" fill="#cfe3f5" font-size="14">WangCai 2.0 · 详述图 2/4 逐张量后端覆盖 · 概述图 §② 详述 · 源＝backend-coverage.csv（911 行）</text>
+  <text x="500" y="2544" text-anchor="middle" fill="#7ea8cc" font-size="12">详述图族（同目录）：1 两极证据 · 2 逐张量后端覆盖 · 3 双上下文数据流与内存 · 4 阶梯放行门与验收</text>
+</svg>

@@ -10,6 +10,342 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
 
 此处累积已入库、随下一版发布的改动。
 
+### 228V 到位前施工 —— §16.3 清单开工（2026-12-26）：
+- **靶文件到机与钉死升级**：主 shard `Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf`
+  全量下载至 `models/`，本机 SHA256 全文件比对 ModelScope manifest 一致（`6c9edd5e…`）；
+  `tools/ms_list.py`（新）拉全仓 30 blob 精确字节＋哈希；n-gram 双档（40,960,917,696／
+  21,760,487,616 B）与 mmproj（902,822,048 B）精确值入档，方案新增 **§15.3 全仓文件清单与
+  哈希钉死**。新情报：厂商自带 `mtp-patch/`（2026-12-07 版 bin＋json＋patch_mtp.py，已下载
+  比对一致），成为 blk.40/MTP 可抽取性探针第一输入；`tensor-allocation/*.rco-allocation.txt`
+  本地副本哈希一致。
+- **§7.4 trunk 视图精确值（清单第 5 项闭环）**：新工具 `tools/gguf_tensors.py`（GGUF v3
+  张量数组解析，类型名运行时取自钉住树 ggml.h）＋`tools/view_sizes.py`（offset-delta 权威
+  字节×§6.2 视图折算；张量数据合计 15,526,907,392 B 自洽校验）。**NPU trunk 视图
+  （542 张量）＝2.264 GB（2.109 GiB）worst case／K8 留原生精度下界 1.796 GB**，替换
+  §7.4"量级 2–4GB"槽位；L0/L1/L2/L3 四档 GPU/NPU/CPU 视图字节全表＋逐张量明细见
+  `docs/证据_trunk视图计量_2026-12-26.md`（＋per-tensor CSV）。交叉核对：③ IQ＝140
+  （120 专家＋20 trunk IQ4_XS）、② experts＝120 全 IQ、542＝K8 341＋fp 181＋IQ 20，
+  与 §8 P1 摘要表口径逐项一致；L3 NPU 662 张量视图 20.384 GB 标注为 P4 目标足迹非 §7.4 行。
+- **P0 文档面（清单第 10 项闭环）**：`docs/证据_P0枚举记录模板_2026-12-26.md`——§8 P0 逐档枚举
+  统一记录表（整机/NPU 枚举名＋代码＋代/驱动/TOPS/iGPU Xe/驱动/Vulkan/UMA/OV/Win build/
+  golden combo 指纹/`--list-devices` 原文/备注）＋**3720 开发机对照样本实测填齐**（OV 5.1 时代
+  构建枚举 OPENVINO0–3；NPU 驱动实测 **32.0.100.4778**，对 defect 档案产线栈 4512 漂移登记；
+  RTX 5060 Ti dGPU 登记为排除项）。取证 WMI 实案教训：'NPU' 子串误匹配 "USB **Inpu**t Device"，
+  规程改用厂商枚举全名。
+- **blk.40/MTP 探针（清单第 6 项代码级闭环）**：厂商 `mtp-patch/` 对账主 shard **30/30 张量绝对偏移
+  一致**（Σlength≡patch_size 486,792,192 B；类型 Q4_K 17＋F32 11＋BF16 2；下载件已含 2026-12-07
+  新版 MTP，Qwen e45bb95）；基线 `qwen4exp.cpp` 存在完整 `graph_mtp`/nextn 臂（含 HC 三件套），
+  server 有 `--spec-type draft-mtp` split 路径——**MTP draft 分支保留**，n-gram（§15.3 双档钉死）
+  转为第二 draft 源对照臂；接受率＝CPU 初测（随参照 harness）→靶机 P3 终值。证据
+  `docs/证据_blk40-MTP探针_2026-12-26.md`。
+
+### 228V 到位前施工 —— 同日第二波：模型可加载与参照侧落地（2026-12-26）：
+- **模型端到端可加载（P0 级发现＋有据修复）**：加载暴露 pinned 树缺 `qwen4` pre-tokenizer
+  （`unknown pre-tokenizer type: 'qwen4'`，任何后端未启动即挂；README 明示需 upstream #33626，
+  本地 master 无该合并且 GitHub/HF 双不可达）。以 **ModelScope 镜像 `Qwen/Qwen4-35B-A3B` 的
+  `pretokenize_regex` 与树内 Qwen3.5 正则逐字符一致**为据，`llama-vocab.cpp:2576` 起 qwen4 并入
+  QWEN35 分支（overlay 96→97 文件）。证据链与边界声明见 `docs/证据_qwen4词表_2026-12-26.md`。
+  n-gram BF16 全量下载（40,960,917,696 B 本机 SHA256＝manifest ✓）并按厂商规程**硬链**为
+  `-00002-of-00002` 第二分片（加载硬依赖，§15.3 升✅）。
+- **参照 harness 稳定化（清单第 3 项主体）**：`tools/ref-run.ps1` 三轮修复定型——PS 5.1 下
+  `Start-Process -PassThru` 取不到 ExitCode、`ProcessStartInfo.Redirect*` 是 bool 非路径、
+  退出句柄 RSS 恒 0、`+` 串接拼坏 bat；定型方案＝**cmd 批包装＋exitcode 文件＋按 cmd 子进程
+  CIM 定位采样 RSS**。冒烟行全字段绿：g02 exit=0／pp 33.7／tg 11.4 t/s／pp_tok 49／tg_tok 173／
+  RSS 9,933 MiB（CPU 臂驻留实测，§7.4 预算数据）。**跨 rep/跨 harness 版本同 sha＝temp=0
+  确定性实锤**。新增 `tools/run-ppl.ps1`（冻结语料 PPL，比较量具）、`tools/energy_sample.ps1`
+  （占用采样＋XTU 手填功率→J/token，计数器≠功率的诚实声明）、`tools/probe_hetero.ps1`。
+  证据 schema 与填写规程：`docs/证据_schema_参照侧_2026-12-26.md`（含 PS/WER 坑清单）。
+- **needle 校准闭环（清单第 7 项 token 面）**：`llama-tokenize --show-count` 实测回标
+  `CHARS_PER_TOKEN 1.8→2.05`，重生成全矩阵实测 4,207／8,198／16,006／30,442（偏差≤5%，
+  31K 档＋96 生成 < ctx 32,768 ✓）；`prompts/needle/manifest.csv` SHA256 钉死。PPL 语料
+  `eval/corpus/ref_corpus.txt`（35.9KB 自撰冻结，`tools/gen_corpus.py` 确定性生成）。
+- **overlay vendor 化（清单第 1 项闭环）**：`tools/mk_overlay.ps1`/`restore_overlay.ps1`/
+  `verify_overlay.ps1` 三件套——97 文件全量拷贝＋manifest＋base-commit sidecar；**干净
+  worktree（abb76ab）restore→configure→build→四目标＋version＋设备枚举全过，
+  `OVERLAY_VERIFY=PASS`**（机械化重建验收，vendor 可交付形态成立）。
+- **HETERO 引擎微补丁＋两态验证（清单第 2 项引擎侧闭环）**：`ggml-openvino-extra.cpp`
+  增 opt-in `GGML_OPENVINO_ALLOW_VIRTUAL=1`（HETERO/AUTO/MULTI 前缀逐子设备对枚举表校验）；
+  `probe_hetero.ps1` 两态实测：**默认态逐字拒绝（回归保障）／opt-in 态 resolve 放行**，
+  下一层卡点定位 `ggml-openvino.cpp:1785` 设备 ctx 处（OV 侧后续，开工前按 AGENTS.md 人类确认）。
+  `docs/证据_HETERO探针_2026-12-26.md`（探针臂，不入门数字）。
+- **档位 profile 与选择逻辑（清单第 9 项主体）**：`tools/profiles.py`——L0–L3 四档 profile
+  （`configs/profiles/l0..l3.json`：设备分配/ctx=32K/slot=1/MTP/npu_verify/fused_moe/combo
+  模板）＋枚举记录→档位选择器（异常一律地板 L0）＋**离线单测 7/7 PASS**（228V 上限 L0、
+  指纹缺→L0、NPU 枚举缺→L0、未知 SKU→L0 等）。`docs/复测排期模板_2026-12-26.md`：触发式
+  复测表（驱动漂移/OV 变版/overlay 变更/哈希漂移/到货事件）＋门序排期 S-01…S-08。
+- **施工坑登记**：`GGML_ABORT`→WerFault 附着→进程杀不掉且锁 `llama.dll`（先杀 WerFault）；
+  探针并发污染按名 RSS 采样（改按父精确定位）。方案 §15.3 增第三情报（qwen4 词表修复入册）。
+
+### 228V 到位前施工 —— 同日第三波：u4 静态分析＋vendor 双通道收口（2026-12-26）：
+- **u4 失败模式源码分析（清单第 8 项闭环）**：`docs/证据_u4失败模式_2026-12-26.md`（只读静态分析，
+  首段边界声明"靶机实测前不得当门数字引用"）。三层判定：`supports_op`（ggml-openvino.cpp:1770-1910）
+  → 翻译层（op_table/op_case）→ NPUW 编译；**只有第 1 层会静默**（被拒节点交回 CPU，release 零日志，
+  t/s 照常好看——F1/F2 最危险，直接污染 §16.2 收益模型与 P2"不静默 fallback"条款）。u4 线
+  （强制分组 Q4_0_128，extra.cpp:574-593）**不回退**，只编译 FAILED/hard abort——两类必须分开记账。
+  定点发现：QSA top-k 腿（`TOP_K`/`TOP_K_MASK` 未注册）按构造在 CPU＝§4.5 hop 固定源；IQ 140 张量
+  第 1 层即被类型白名单拒＋加载期 catch→memcpy（③ 未转 Q4 就投 NPU 是无效实验）；SSM_CONV 注释与
+  代码不一致登记在案；`selected_experts` VIEW 拒绝不触发真模型（防误记）。含 F1–F12 失败模式表＋
+  靶机 14 条最小探针清单（唯一判据＝NPU 侧分配字节非零，不认 t/s）。
+- **T1 双树漂移整改（u4 分析副产，vendor 事故级）**：HETERO 微补丁此前只打在安装副本
+  （`src/llama/ggml/src/ggml-openvino/`），**权威源 `src/ggml-openvino/` 未打**——重跑 bootstrap
+  即丢。已回填（双份哈希一致 EFB1A076）并立"先改镜像再拷安装副本"纪律（README 状态块钉死）。
+- **patches/ 双通道收口**：`0001-ggml-openvino-npu-adaptation.patch` 从 10-31 快照（8 文件）
+  **全量重生成（97 文件 1.26 MB，本机 worktree 重derive 无需网络）**；shim 工件同步；README 状态块
+  重写（含 11-06 块"基线已前移 cd37cd9"与实测 abb76ab 矛盾的勘误）。机械化验证 **`PATCH_EQUIV=PASS`**
+  （干净 worktree `git apply 0001` 与 overlay 树 97 文件逐字节 0 不一致）——`-UsePatch`≡overlay
+  首次成立，配合 `OVERLAY_VERIFY=PASS` 构成双通道可复现验收。
+- **T2 环境变量缺账补齐**：`GGML_OPENVINO_ALLOW_VIRTUAL` 入 extra.cpp 注册表（未登记＝静默未设置，
+  该表是本项目消耗过调试时间的坑）；`docs/env-vars.md` 设备选择表补 `ALLOW_VIRTUAL` 全语义行＋
+  补登 `ENABLE_FALLBACK`（原缺账；语义按 utils.cpp:2824-2828/model-cache.cpp:208-212 实测源码：
+  split/fallback 路径检测开关，默认关，与 cache-only 互斥 ABORT）。
+
+- **参照侧基线落地**（`docs/证据_参照侧基线_2026-12-26.md`，§16.3 第 3 项主体）：
+  **needle 全矩阵 12/12 逐字命中**（4k/8k/16k/31k × early/middle/late；
+  `needle_31k_middle` 首轮 exit=-1 且 log 0 字节＝早夭 case，按纪律不计 MISS、
+  单独补跑后命中：pp 63.4/tg 11.3/RSS 12,785 MiB/sha `c9c059ed`）；
+  金标干净 24/24（主臂机械判 g02/g04/g06 ✓＋人工判 g05/g07/g08 ✓ 入 `human_ok` 留判据；
+  **例外臂链 320→768→1536 执行毕：g03 在 768 机械判全过（代码无罪定性坐实），
+  g01 至 1536 思考收敛过晚＝`fail_budget` 质量观察项，按预注册止损线不再加预算——
+  金标终局 7/8 通过**）；
+  **跨 rep/跨 harness 版本同 sha＝temp=0 确定性实证**（needle reps=1 的口径依据）。
+  t/s 活数据：长上下文 pp 61–84（短 pp 15–18 系加载摊薄）、tg 11–13、RSS 31K 档 ≈13.2 GB。
+- **g01/g03 定性为 N=320 预算截断而非模型失败**（g03 代码块本体正确、tests 未闭合致
+  py_compile 假失败；g01 终答未出）→ **N=768 例外补测预注册后执行**（3 reps，
+  `tmp/refrun_golden_cpu_n768/`，判据以补测终答为准，定线冻结）。
+- **GBK 双编码坑的完全收口**：`tools/rebuild_resp.py` 从 bat 直写 `.log` 忠实重建 resp txt
+  （复刻 ref-run 的 `> ` 标记＋401 行＋滤计时行语义），并做**字节标定**——变体穷举对上
+  ref-run 原始 sha（PS 5.1 `Set-Content` 单字符串：体内 LF、尾部 CRLF、UTF8 BOM）；
+  evidence 旧 sha 全部留痕于 `notes` 的 `old_sha=` 链，零静默改判。此前"needle 全 MISS"
+  与"g03 FAIL"皆为 harness 编码伪影。
+- **PPL 基线落地：IQ3_XXS×native＝`1.2469 ± 0.01619`**（corpus-v2/13,322 tok，3 chunks
+  @4096，2.48 min，峰值 RSS **16,017 MiB**——§7.4 ppl 形态活数据；比较量具基线非质量基准）。
+  通往该行的五坑全留痕（evidence INVALID×4 各带原因＋log 存档）：OV 后端默认吃 CPU 的
+  arm 语义 bug（→显式 `-dev none`）／本构建 `-p`＝`--prompt`（"only 3 tokens"假象）／
+  corpus **2×ctx 闸**（v1 7,823 tok 不过→**corpus-v2** 13,322 tok，同 seed 前缀扩展，
+  v1 从未取过门数字故属门前修订）／stderr 4KB 管道截断（run-ppl 重写为 ref-run 同款
+  **bat 直写模式**）／fork 打印 `PPL = x` 非 `ppl:`（解析空跑一轮，行标 INVALID 非丢弃）。
+- **NODEDUMP 取证**：引擎全树无 `NODEDUMP` env（grep 零命中），方案中该探针名系规划词；
+  开发机替代手段与形状公式出处已钉 §16.3-7（逐 op 转储需新 env 微补丁，属引擎改动待人类确认）。
+
+### 228V 到位前施工 —— 同日第四波：③ 转换器收口＋KL 分布冻结（2026-12-26）：
+- **③ 转换件落地（§16.3-4 → ✅）**：`models/reference/Qwen4-35B-A3B-IQ3_XXS-Q4Kconv.gguf`
+  （59.6GB）——**912 行全量显式 `--tensor-type-file`** 精准命中 140 IQ→Q4_K（120 experts＋
+  10 attn_qkv_gate＋6 attn_q＋4 ssm_out），非目标 772 张量零变类；**审计门
+  AUDIT_PASS**（unwanted=0／missing=0／n-gram 大表 `per_layer_token_embd` BF16 保留／
+  912/912，`tmp/kl_gate_qwen4/audit.flag`）。
+- **KL 分布冻结**：Mean KLD **0.004398 ± 0.000295**／Max 0.706410／99.9% 0.264238／
+  99% 0.115328／95% 0.025157／Median 0.000004；Same top p≈98.3%；PPL(Q) 1.249707±0.016338
+  vs PPL(base) **1.246907±0.016190——与独立冻结的 PPL 基线逐字吻合（双工具链互证）**；
+  native 臂同参。阈值冻结提案已列（Mean≤0.010／99%≤0.15／Same top p≥97%，**待 §6.2③
+  评审确认后冻结**——先跑后定线无效纪律不破）。
+- **llama-quantize 选择性语义专案（两轮止损换型）**：该工具**无"其余保留"开关**，未匹配
+  张量一律 k-quant mixture 重扫——首跑 912 张量整档重扫（q8_0→q4_K×172／bf16→q4_K×35）
+  止损删 18.1GB；全量显式方案首试又因 **PS 转义把锚点写成 `\$`（ECMAScript 字面量美元符）
+  静默杀死全部 912 个正则**（manual=0 零报错）再止损一轮。定型管线＝stdin 喂 python＋
+  `chr(36)` 生成→断言无 `\$`→**30 秒 dry-run 神谕**（manual warn≈384／fallback=0／quant
+  size 吻合预估）→真转换→**双 CSV 审计门 PASS 才放行 KL**（首轮 FAIL 拦下 389 非预期变类
+  是真故障；次轮 FAIL 是审计门自身 shard 盲区假阴性——orig 须取全分片并集，均已修正）。
+  七坑全录 `docs/证据_KL工具链_2026-12-26.md`（含 `gguf_tensors.py` 无 out.csv 只打印前
+  20 行的采样偏差——LFM3"未匹配保留"假象元凶之一，另一为 Q4_K_M 原档与 mixture 目标巧合）。
+- **KL 链修复三连**：kl_gate OV 臂崩溃取证（`[1,1,?,128]` vs `(1,1,4096,256)` set-outputs
+  冲突，同 PPL 坑①族→清 GGML_OPENVINO_*＋`-dev none` native 同臂）；EAP Stop×native
+  stderr 三处加固；解析器 `Max(imum)? KLD:` 防御性双形态（`?` 行真实成因＝崩溃无 KLD 行，
+  勘误段已收敛）；LFM3 冒烟"KL 原文留档"不实记载勘误。
+
+
+### 评审整改 —— 全文评审 13 项闭环（2026-12-26）：
+- **评审记录**：`docs/评审_WangCai2.0_2026-12-26.md`（评审人视角整体方案评审，H1–H4／M1–M6／
+  L1–L3 共 13 项；当日整改全部闭环，逐项落点见方案 §16.1 对照表）。
+- **文档整改**（`docs/LunarLake_IntelUltra_Qwen4_NPU_GPU_整体调研评估方案.md`）：
+  §1 增评审整改条目；新增 §4.5（hop per-block 口径）、§6.5（运行时 profile 与显式降档）、
+  §7.4（最坏情况内存预算表＋留白规则 go/no-go；KV 梯度按 §15.1 元数据 ≈22KB/token：
+  32K≈0.72GB／128K≈2.9GB／1M≈22.5GB）、§16（总评对照／收益模型与盈亏平衡／关键路径与
+  人力初登记 10–15 人周／golden combo 与可复现性／能效测量协议）；§6.2 增③保真度门；
+  §8 P0（228V L0 冒烟首动作＋内存预算准入）／P2（保真度门前置＋结局决策表＋v(M) 曲线）
+  ／P3（逐 block 切换实测＋测量规程）；§9 验收规程补充；§10 条件 4 强化；
+  §12 第 2/3 项钉死（golden combo；ctx=32K／slot=1／单用户）；
+  §16.3 增"228V 到位前并行工作清单"10 项（约当人力表一半可即刻开工；
+  含 §7.4 trunk 视图精确值离线算法、blk.40/MTP 可抽取性探针、CPU/HF 参照侧前置）。
+- **联动图示**：详述图 4 P0 枚举框增"228V 首动作＋内存预算 go/no-go"行、证据纪律行改为
+  "输入已钉状态"；其余图族未动（911／542·369／662·249／CPU＝0／②120 ③140 ④190 口径不变）。
+
+### 图示 —— 详述图族四张＋概览图概述→详述横幅与仓库简述行（2026-12-26）：
+- **交付物**：`docs/NPU_iGPU详述1_两极痛点优势证据.svg`・`docs/NPU_iGPU详述2_逐张量后端覆盖.svg`・
+  `docs/NPU_iGPU详述3_双上下文数据流与内存.svg`・`docs/NPU_iGPU详述4_阶梯放行门与验收.svg`
+  （竖图，宽 1000）；概览图 `docs/NPU_iGPU互补方案_架构原理图.svg` 增"概述→详述图族"横幅（H 3060→3210）。
+- **仓库行**：每图头带增一行"仓库 github.com/liangjianzeng/WangCai · WangCai 2.0 简述"，
+  每图仅出现一次（横幅/页脚不重复）；概览图页脚改为详述图族清单。
+- **口径**：详述图与概览图同源（911 / 542·369 / 662·249 / CPU＝0 / ②120 ③140 ④190 /
+  blk.40＝30）；详述图 2 矩阵与 §8 P1 摘要表同源。
+
+### 方案 —— 新方案定名 WangCai 2.0，登记原项目地址（2026-12-26）：
+- **定名**：NPU+iGPU 混合推理新方案定名 **WangCai 2.0**；方案文档标题与 §1「方案定名」条目已更新
+  （文件名不变，避免既有链接/CHANGELOG 交叉引用断裂）。
+- **原项目**：https://github.com/liangjianzeng/WangCai（端侧 NPU 低功耗推理／轻量化 AI 助手"汪柴"）；
+  本地 `E:\DTXY\WangCai` 与其 git origin 一致（`ssh://git@ssh.github.com:443/liangjianzeng/WangCai.git`，已核）。
+  2.0 在原项目上升级开发；文中其余"WangCai"字样指代码仓库本体，保持不变。
+- **联动**：SVG 主标题与页脚同步为 WangCai 2.0。
+
+### 分析 —— 逐张量后端覆盖表（§5.3 闭环，§8 P1 交付物）（2026-12-26）：
+- **交付物**：`docs/Qwen4-35B-A3B-IQ3_XXS-backend-coverage.csv`（911 行，utf-8-sig）＋生成器
+  `tools/backend_coverage.py`（对 ModelScope 仓库 `rco-allocation.txt` 可复跑；自检＝911 行/
+  类型直方图/blk.40=30 全对齐，规则锚定 §2.1.2 阶梯/§5.2/§5.3/§6/§7.3）。
+- **口径**：每张量按 §2.1.2 四档阶梯（L0 GPU-only 地板 / L1 GPU base＋NPU verify 干 /
+  L2 NPU trunk base＋GPU experts / L3 融合 MoE＝预期最优组合）给 NPU/GPU/CPU 归属，
+  附自研条件（①②③④/独立门）与逐张量注记；L1 干路记"GPU(base)＋NPU(verify)"双驻留。
+- **数字**：L2＝NPU 542 / GPU 369；L3＝NPU 662 / GPU 249 / **CPU 0（主 shard）**
+  （n-gram 大表另 shard §7.3、sampler 在 CPU §6.3，均不在 911 行内）。IQ 档 140 全→NPU
+  （专家 120 需②③、IQ4_XS 干路 20 需③视图）；④波及 190（ssm_core 150＋indexer 40）留 GPU；
+  blk.40 MTP 30 张量留 GPU（§5.1 独立门）。
+- **联动**：§5.3 增"逐张量闭环"指针；§8 P1 增交付物条目＋阶梯计数表＋族×后端矩阵。
+
+### 修正 —— iGPU 弱势描述去除：NPU 定位＝算力融合与补足（2026-12-26）
+
+- **用户纠正**：iGPU 在 Lunar Lake（8×Xe2）与 Panther Lake（12×Xe3 / ≈RTX 4050 级）
+  目标平台上**并不弱于 NPU**，不应再描述为"弱臂/软基线/算力低于 NPU"；NPU 的
+  定位是**算力融合与补足**（与 iGPU 融合、补足 GPU-only 缺的稠密高效运力与
+  能效/占用缺口），而非"补弱 GPU"。
+- **删除"LL 弱 GPU → PTL 强 GPU"的代际再平衡叙事**：两代统一为"iGPU 强通用
+  基线 + NPU 融合补足"；GPU-only 仍是基线/对照（地板），但不再是"弱 GPU"。
+- **联动更新**：方案 §1 目标范围修订、§2.1.2"为什么押 NPU"、§4.1 第 3 条、
+  §13.6 判决注；竖图 GPU 卡痛点/一句话、NPU 卡副题、核心原则横幅。
+- **不变**：三大痛点卡在软件栈不在算力的主论点；L0→L3 兑现阶梯；自研边界
+  （§5.3 四处攻关）；所有门控靶机实测。
+
+### 分析 —— 靶模型权重量化级核验：算子支持性与自研边界（2026-12-26）
+
+- **数据源**：ModelScope `ISTA-DASLab/Qwen4-35B-A3B-GSQ-RCO-GGUF` 仓库自带
+  `tensor-allocation/Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS.rco-allocation.txt`（逐张量
+  全枚举、可复现），非推测。主 shard 911 张量、metadata 68 条、实测 3.2490 bpw
+  （口径除 token_embd/n-gram/MTP）；主 shard 含 blk.0–40+embd+output+MTP，
+  **不含 n-gram 表**（"第二 shard"＝n-gram，落 `ngram/` 目录）。
+- **类型直方图**：BF16=78、F32=335、IQ1_M=2、IQ2_S=22、IQ2_XS=9、IQ2_XXS=11、
+  IQ3_S=66、IQ3_XXS=10、IQ4_XS=20、Q4_K=31、Q5_K=37、Q6_K=10、Q8_0=280。
+  归三档：fp 档 413（非瓶颈）、K/8-bit 档 358（广支持）、**IQ block-quant 档
+  140（OV NPU 无 IQ 提取→转视图或留 GPU/CPU）**。
+- **新增方案 §5.3「权重级算子支持性与自研边界」**：张量族→算子→支持/自研映射
+  （对照 `op_table.cpp` 注册现状：MUL_MAT_ID:48 / SSM_CONV:99 /
+  GATED_DELTA_NET:100 / ARGSORT:60 / GET_ROWS:43 已注册，SOLVE_TRI:115 注释）。
+  结论：自研攻关集中在 4-bit 图编译、融合 MoE top-8、IQ→Q4_0/Q4_K 转换器、
+  SSM/indexer 动态形状四处；其余靠已注册原语"复用+实测"。
+- **联动**：§5.1 补"以 rco-allocation.txt 为准"与 shard 构成澄清。
+
+### 方案 —— 靶机从"单指 228V"改为 Lunar Lake + Panther Lake 旗舰区间（2026-12-26）
+
+- **目标区间修订**：`docs/LunarLake_IntelUltra_Qwen4_NPU_GPU_整体调研评估方案.md`
+  的评估对象从"单指 Ultra 5 228V"改为**一个硬件区间**——**下限 228V（floor，
+  保 GPU-only 地板）→ 最优 Lunar Lake 旗舰 Ultra 9 288V（NPU 4 / Arc 140V）
+  + Panther Lake 旗舰 Core Ultra X9 388H（NPU 5 / Arc B390 12×Xe3），桌面级
+  NPU+iGPU 满配**。**228V 不再是锚点，只是下限**；方案瞄准旗舰端"预期最优
+  组合"。硬件区间与 §2.1.2 能力阶梯同构：228V↔L0，旗舰↔L3。
+- **关键再平衡（PTL 把 GPU 臂也做强了）**：LL 上 iGPU 是弱臂（8×Xe2），"押
+  NPU 补 GPU 短板"成立；PTL 旗舰 **Arc B390 = 12×Xe3**（Intel 史上最强 iGPU，
+  ≈笔记本 RTX 4050 级，单位功耗胜 Strix Halo iGPU）→ GPU 臂不再是软基线。
+  "押 NPU"理由在 PTL 上从"补弱 GPU"转为"**双强引擎按负载分工 + NPU 承稠密
+  trunk 的能效 / 解放 GPU**"；L0 地板在 PTL 上显著更高，混合路线必须重新证明
+  相对收益，不能沿用 LL 论证。
+- **Panther Lake 事实（2026-12-26 网络核验）**：Core Ultra 300 / Series 3，
+  Intel 首颗 18A（RibbonFET + PowerVia）client SoC、第五代 NPU；Arc B390
+  12×Xe3 首用桌面 Arc 命名，+76% 游戏 vs 285H（45 游戏均值 / 1080p / XeSS
+  2x），Cyberpunk 1080p 中画质+XeSS balanced 99.45 FPS、2x 帧生成 165.74，
+  Time Spy ~7200（+80%），演示机 Lenovo IdeaPad Pro 5（PL1 85W / PL2 95W、
+  游戏 <50W）。PTL 平台级 AI 算力约 180 TOPS（**NPU 单独 TOPS 未核验 →
+  P0 枚举项**）。来源：ithome.com/0/800/317.htm、
+  news.mydrivers.com/1/1097/1097524.htm、post.smzdm.com/p/azz3wwwr/。
+- **联动更新**：§1 目标块 + 核心边界、新增"目标范围修订"引言、§2.1.2 前提
+  与"为什么押 NPU"加 PTL 再平衡交叉引用、§4.1 整节重写（6 条，含再平衡）、
+  §8 P0 改"逐档靶机枚举（228V→288V/388H）"、§13.1/§13.6 与 §12 证据表去
+  228V 锚定。
+- **未决、已上报而非默认**：(a) PTL NPU 5 单独 TOPS 仅有平台级 ~180 TOPS
+  来源，单独值待 P0 枚举；(b) 288V / 388H 均为移动端 BGA SoC，"桌面"指其
+  桌面/桌面级整机形态，具体机型以 P0 枚举为准。
+- **不变的技术事实**：u4 图编译失败仍为本机/旧代特定（见下节）；top-k=8 卡在
+  >8 拒绝边界；1M context 使静态解码/KV 约束更硬；所有 NPU 门控一律靶机实测。
+
+### 方案 —— 评估方案按"预期最优组合 + 兑现阶梯"重定向（2026-12-26）
+
+- **取向修订**：`docs/LunarLake_IntelUltra_Qwen4_NPU_GPU_整体调研评估方案.md`
+  从"保守收拢（把 NPU 关进最小屋子）"改为"**押 NPU 强算力、按阶梯逐级兑现**"。
+  依据：Lunar Lake NPU 4 = 48 TOPS，上一代 Arrow Lake NPU 3 仅 13 TOPS（约
+  3.7 倍），是本机唯一大幅变强的 AI 算力；三大痛点（MoE/长 KV/内存）卡在
+  软件栈不在算力，故"押 NPU 押的是软件栈能否把马力挂上档"。
+- **新增 §2.1.2 预期的最优组合与兑现阶梯**：L0=GPU-only（地板，非目标）→
+  L1=GPU base+NPU verify 干 → L2=NPU trunk base+GPU 专家 → **L3=最优 NPU 干
+  +融合 MoE（瞄准点）**；每级用靶机 228V 实测换，不靠预设。
+- **联动更新**：§2.0 取向注、§4.1（NPU 强=押注理由 + 228V 低配 SKU 须 P0 枚举
+  确认，不套 268V 数字）、§6/§8 阶梯对齐注、§13.6 总体判决改为"冲 L3、
+  逐级上探、GPU-only 是地板"。
+- **不变的技术事实**：u4 图编译失败仍为本机/旧代特定（见下节）；top-k=8 卡在
+  >8 拒绝边界；1M context 使静态解码/KV 约束更硬；所有 NPU 门控一律靶机实测。
+
+### 升级 —— OpenVINO 2026.4.1 → 2026.5.1（2026-12-26 本机构建+设备枚举验证；NPU 复测待做）
+
+- **版本**：ov/openvino 整体替换为 2026.5.1（build 23908，2026-12-09 发布；
+  openvino.dll/npu_plugin 2026.5.1.23908、npu_compiler 2026.5.0.1）。旧版
+  完整保留在 ov/openvino-2026.4.1.bak 可随时回退。wheel 走 PyPI 官方通道
+  （sha256 f5a3de8e… 已对 PyPI 元数据核验；GitHub release 页无附件，存档
+  站目录为 JS 渲染不可直连，见 build.md 下载块）。
+- **与本目标直接相关的上游修复**：#200260 lfm3-1.7b NPU 精度修复（验收
+  模型正属此系）；#197788 llama-3.2-3b INT4 在 NPU Series 2（Lunar Lake
+  即 Series 2）上的慢速修复；DFlash 2 投机解码进入 preview（CPU/GPU）。
+- **llama.cpp 基线**：src/llama 在本机曾被清空（只剩 build/bin），已从
+  GitHub 按文档钉住点 abb76ab（2026-10-29）重新浅克隆，叠加 src/ggml-openvino
+  引擎层（bootstrap 96 文件）。该基线已含 qwen4exp/qwen3next/dflash 等目标
+  架构枚举，无需上移；上游 master 已至 5595b906（2026-12-26），开发机工作
+  区 cd37cd9 为本地 sha（上游不可达），维持钉住策略不动（见 patches/README）。
+- **验证（本机 275HX/ultra1，2026-12-26）**：cmake configure 对 2026.5.1
+  通过；llama-cli/completion/bench/server 四目标构建 exit 0；
+  `llama-cli --list-devices` 正常枚举 OPENVINO3 = Intel AI Boost (NPU 3720)；
+  build/bin/ovlibs 已同步至 2026.5.1。
+- **待做**：benchmarks.md/status.md 中全部数字仍为 2026.4.1 所测，升级后
+  NPU 复测（含目标机 228V）完成前不得混用新旧数字；探测用 Python 环境
+  （cp310）按设计留在 2026.4.1（2026.5.x 无 cp310 wheel）。NPU 复测在本机
+  触发了下述失败，排查结论见下一节。
+
+### 诊断 —— NPU u4 图编译失败排查（2026-12-26 本机 275HX/ultra1，未决）
+
+- **现象**：NPU（OPENVINO3）上任何 u4 权重模型的图编译失败，报
+  `UnrollPermuteDMA Pass failed : Can't convert 4 Bit to Byte`，位置在
+  `loc(fused<...main...>["main","init"])`。llama-bench 与直接 run 均触发。
+- **已排除（逐项）**：
+  - 不是 OV 版本回归：2026.4.1 与 2026.5.1 同一失败。
+  - 不是模型特定：LFM3-1.7B 与 spark-x2.6-4b 同败。
+  - 不是驱动漂移：NPU 驱动 32.0.100.4778（2026-04-28），自当年以来未变。
+  - 不是内存不足（单独成因）：停 basalt 后 31.8 GB 空闲仍败。
+  - 不是 NPU 设备/OV 栈本身：pip openvino 直接对 NPU 编 FP32+FP16 matmul
+    小图，编译+运行全通（tmp/npu_native_test.py）→ 设备健康，失败在引擎的
+    u4/GatherMatmul 反量化图路径。
+  - 不是 overlay 漂移：顶层 src/ggml-openvino 与克隆内 ggml/src/ggml-openvino
+    96/96 文件逐字节一致，git status 非 overlay 干净，基线树 = 干净
+    abb76ab + overlay。
+- **当年协议原样复跑仍败（决定性）**：用 benchmarks.md 的 llama-bench 协议
+  （`-fa 1 -dev OPENVINO3 -p 512 -n 128`、chunk256、独立 `GGML_OPENVINO_CACHE_DIR`、
+  先 `-r 1` 暖 blob 再 `-r 3`）复跑 LFM3-1.7B，**r1 暖跑即编译失败**，错误与
+  llama-cli 完全一致（`UnrollPermuteDMA` → `pfnCreate2 ... 0x78000007` →
+  `[NPU_VCL] Compilation failed`，log `tmp/eraBench.log`）。排除"llama-cli vs
+  llama-bench"差异：当年出 779/432/22.6 的同一协议，现在编不过。
+- **树结构钉死**：`git` 确认 HEAD=abb76ab（干净），恰 96 个修改文件**全部**在
+  `ggml/src/ggml-openvino` 下——即"干净 abb76ab + 96 文件 overlay"，与文档口径一致。
+  树结构无异常；差异只可能在 overlay 内容 vs 当年工作区（cd37cd9 不可恢复）或主机环境。
+- **NPU 路径天生 4-bit，无 8-bit 绕行**（env-vars.md L34）：未设
+  `GGML_OPENVINO_REQUANT_KQUANT` 时 NPU 把每个权重强制 requant 成分组 4-bit；
+  `native`（原生 Q4_K）在 NPU 上编译不过（另一错 `Channels count ... 0 != 64`）。
+  故 `UnrollPermuteDMA: Can't convert 4 Bit to Byte` 正是这条 4-bit 路径本身。
+  OV 原生探针（tmp/npu_u4_probe.py / npu_u4_permute_probe.py）：u4/i4/u8/i8 反量化
+  matmul 及 u4 transpose 在 NPU 上**编译+运行全通** → 设备与 4-bit 能力无碍，
+  失败在引擎 4-bit 图的具体构造（GatherMatmul 反量化 + weights-separation）。
+- **失败模式随条件翻转（未决细节）**：低内存（~8 GB，basalt 在）败在
+  UnrollPermuteDMA；高内存（31.8 GB，basalt 停）败在
+  `No "WeightlessCacheAttribute" has been found`（plugin.cpp:62；wca 标注在
+  translate_session.cpp:455-481 对 shape_size≥16 常量是无条件的）。对图形状/状态敏感。
+- **世代更正（用户口径）**：当年只有 H/HX 系机器（本机 275HX / NPU 3720 属此代）；
+  V 系（Lunar Lake，靶机 228V / NPU 3820）晚一些才有机器，NPU 更强、"2.0" 到那一代
+  才引入。**本机与靶机不是同一代 NPU**——本机 3720 的失败更不能外推到靶机 3820。
+- **影响/结论**：本机 NPU 数字在失败修复前不可复现当年 779/432/22.6。该失败是
+  **主机特定**（旧代 NPU 3720 + 当前树/环境），靶机（V 系 / NPU 3820 / "2.0"）为另一代，
+   viability 须在靶机实测，本机结果既不能证实也不能证伪。NPU+iGPU 方案里 NPU 臂
+  以"靶机实测通过"为门控，并配 iGPU/CPU 回退。
+
 ### 修复 —— 工坊入口/风格融合 + 音乐扩写异常与显示治理（2026-11-16 用户实测复裁同日收口）
 
 - **入口位置（用户「创作工坊放到会话下面」）**：rail 入口从模型管理类区挪至

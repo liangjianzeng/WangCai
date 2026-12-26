@@ -1,0 +1,21 @@
+{
+  "chunk": "auto",
+  "combo_template": "OV2026.5.1xabb76abxdrv@combo@WinBuild",
+  "ctx": 32768,
+  "devices": {
+    "base": "vulkan",
+    "cpu": "accounting",
+    "experts": "vulkan",
+    "verify": null
+  },
+  "explicit_downgrade_visible": true,
+  "fused_moe": false,
+  "gpu_only_floor": true,
+  "ladder": "L0",
+  "moe_pool": "auto",
+  "mtp_draft": "auto",
+  "note": "GPU-only 地板（§6.1 对照臂即此级）；永不失败档位",
+  "npu_verify": false,
+  "slot": 1,
+  "users": 1
+}

@@ -14,6 +14,8 @@
 | 变量 | 取值 | 说明 |
 |---|---|---|
 | `GGML_OPENVINO_DEVICE` | `CPU`, `GPU.0`, `GPU.1`, `NPU` | 决定后端指向已注册的哪一个 `OPENVINO<n>` 设备。与命令行上的 `-dev OPENVINO<n>` 配合使用。 |
+| `GGML_OPENVINO_ALLOW_VIRTUAL` | `0`/`1`（默认 `0`） | **由 WangCai 新增（2026-12-26，§13.5 探针臂）。** `1` 时放行 `GGML_OPENVINO_DEVICE=HETERO:<子设备>,…`（含 `AUTO`/`MULTI` 前缀），且逐子设备必须都在枚举表内才放行；默认关＝与未打补丁逐字一致的拒绝行为（回归保障）。两态实测 `tools/probe_hetero.ps1`，证据 `docs/证据_HETERO探针_2026-12-26.md`；探针阳性结果**另录不入门数字**。 |
+| `GGML_OPENVINO_ENABLE_FALLBACK` | `0`/`1`（默认 `0`） | 启用 `is_model_splitted` 的分割子图（split/fallback）路径检测（`utils.cpp:2824-2828`）；默认关＝一律按整图处理，不进分割回退路径（与 §4「fallback 不静默」纪律一致），开启仅用于诊断分诊。与 cache-only 互斥：`COMPILED_MODEL_CACHE_ONLY` 叠加本变量（或 NPU/`FORCE_STATIC`/`DISABLE_CACHE`）直接 ABORT（`model-cache.cpp:208-212`）。 |
 | `GGML_OPENVINO_FORCE_STATIC` | `0`/`1` | 在**任意设备上运行静态图（static graph，NPU 形状）代码路径**。本项目中最有用的一个变量：静态模式下的 bug 在 CPU 上几秒即可复现。 |
 | `GGML_OPENVINO_ENABLE_CACHE` / `GGML_OPENVINO_DISABLE_CACHE` | `0`/`1` | 解码（decode）层的图缓存。 |
 | `GGML_OPENVINO_COMPILED_MODEL_CACHE_DIR` / `_ONLY` | 路径 / `0`/`1` | OV 的编译模型缓存；`_ONLY` 表示不再重新编译而是直接失败，这正是证明某个图已被缓存住的办法。 |

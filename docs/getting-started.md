@@ -12,7 +12,7 @@
 | 编译器 | Visual Studio 2022 Build Tools，"Desktop development with C++"（使用 C++ 的桌面开发） | MSVC 19.44.35220（toolset 14.44.35207） |
 | Windows SDK | 10.x | 10.0.26100 |
 | CMake + Ninja | 任意较新的 CMake ≥ 3.22 | 3.22.1（Android SDK 内置的 `cmake/3.22.1/bin`） |
-| OpenVINO 运行时 + 开发文件 | wheel 或安装包，见下文 | 2026.4.1 |
+| OpenVINO 运行时 + 开发文件 | wheel 或安装包，见下文 | 2026.5.1 |
 
 在做其他事情之前，先确认 NPU 已被枚举：
 
@@ -28,8 +28,9 @@ PyPI 上的 wheel——它包含上述全部内容，且运行时不依赖 Pytho
 
 ```powershell
 cd D:\
-pip download openvino==2026.4.1 --no-deps -d .\ovdl    # ~81 MB
-Expand-Archive .\ovdl\openvino-2026.4.1-*.whl -DestinationPath .\ov
+pip download openvino==2026.5.1 --no-deps -d .\ovdl    # ~84 MB；Python<3.11 见 build.md 的 --python-version 注记
+Copy-Item .\ovdl\openvino-2026.5.1-*.whl .\ovdl\openvino-2026.5.1.zip
+Expand-Archive .\ovdl\openvino-2026.5.1.zip -DestinationPath .\ov
 # → D:\ov\openvino\cmake\OpenVINOConfig.cmake
 # → D:\ov\openvino\libs\openvino.lib, openvino.dll   (511 headers)
 ```

@@ -1,0 +1,912 @@
+﻿idx,tensor,blk,family,component,dtype,tier,backend_L0,backend_L1,backend_L2,backend_L3,l3_condition,notes
+1,output.weight,-,lm_head,LM head（vocab 投影）,Q6_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,K-quant 档广泛支持；logits→sampler 在 CPU（§6.3）
+2,output_hc_down.weight,-,output_hc,输出头 hyper-connection,BF16,fp,GPU,GPU,GPU,GPU,,BF16 分量留 GPU（§5.2：NPU 默认不支持 BF16）
+3,output_hc_norm.weight,-,output_hc,输出头 hyper-connection,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,F32 norm 分量可上 NPU（fp 档）
+4,output_hc_up.weight,-,output_hc,输出头 hyper-connection,BF16,fp,GPU,GPU,GPU,GPU,,BF16 分量留 GPU（§5.2：NPU 默认不支持 BF16）
+5,token_embd.weight,-,token_embd,词嵌入,BF16,fp,GPU,GPU,GPU,GPU,,BF16 默认不上 NPU（§5.2）；lookup 低成本留 GPU；n-gram 大表另 shard（§7.3）
+6,blk.0.attn_qkv_gate.weight,0,attn_qkv_gate,GDN 融合 QKV+gate,Q4_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,融合 QKV+gate 图级用现有原语表达（qwen4exp.cpp，§5.3）；NPU 融合形状 P2 实测
+7,blk.0.ffn_down_exps.weight,0,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+8,blk.0.ffn_down_shexp.weight,0,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+9,blk.0.ffn_gate_exps.weight,0,moe_experts,routed experts（MUL_MAT_ID）,IQ2_XXS,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+10,blk.0.ffn_gate_inp.weight,0,router_gate,专家路由门（top-8 选择）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 router GEMV；top-8 选择经 ARGSORT 表达（无专用 TOP_K op）；索引派发 hop 成本 P2/P3 实测
+11,blk.0.ffn_gate_inp_shexp.weight,0,shexp_gate,shared expert sigmoid 门,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 elementwise（sigmoid 门）
+12,blk.0.ffn_gate_shexp.weight,0,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+13,blk.0.ffn_up_exps.weight,0,moe_experts,routed experts（MUL_MAT_ID）,IQ2_XXS,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+14,blk.0.ffn_up_shexp.weight,0,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+15,blk.0.hc_attn_down_inject.weight,0,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+16,blk.0.hc_attn_norm.weight,0,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+17,blk.0.hc_attn_up.weight,0,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+18,blk.0.hc_ffn_down_inject.weight,0,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+19,blk.0.hc_ffn_norm.weight,0,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+20,blk.0.hc_ffn_up.weight,0,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+21,blk.0.ssm_a,0,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+22,blk.0.ssm_beta_alpha.weight,0,ssm_core,GDN/SSM 递归核（conv/state/gate）,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+23,blk.0.ssm_conv1d.weight,0,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+24,blk.0.ssm_dt.bias,0,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+25,blk.0.ssm_norm.weight,0,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+26,blk.0.ssm_out.weight,0,ssm_out,SSM/GDN 输出投影,Q6_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,SSM 输出投影（K-quant 档为主）；NPU 8-bit 无障碍（§5.3）
+27,blk.1.attn_qkv_gate.weight,1,attn_qkv_gate,GDN 融合 QKV+gate,IQ4_XS,IQ,GPU,GPU+NPU(verify),NPU,NPU,,融合 QKV+gate 图级用现有原语表达（qwen4exp.cpp，§5.3）；NPU 融合形状 P2 实测；IQ4_XS：OV NPU 无 IQ 提取→③ Q4_0/Q4_K 视图（OV 原生 dequant 路径，避开①引擎 u4）
+28,blk.1.ffn_down_exps.weight,1,moe_experts,routed experts（MUL_MAT_ID）,IQ2_XXS,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+29,blk.1.ffn_down_shexp.weight,1,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+30,blk.1.ffn_gate_exps.weight,1,moe_experts,routed experts（MUL_MAT_ID）,IQ1_M,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+31,blk.1.ffn_gate_inp.weight,1,router_gate,专家路由门（top-8 选择）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 router GEMV；top-8 选择经 ARGSORT 表达（无专用 TOP_K op）；索引派发 hop 成本 P2/P3 实测
+32,blk.1.ffn_gate_inp_shexp.weight,1,shexp_gate,shared expert sigmoid 门,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 elementwise（sigmoid 门）
+33,blk.1.ffn_gate_shexp.weight,1,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+34,blk.1.ffn_up_exps.weight,1,moe_experts,routed experts（MUL_MAT_ID）,IQ1_M,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+35,blk.1.ffn_up_shexp.weight,1,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+36,blk.1.hc_attn_down_inject.weight,1,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+37,blk.1.hc_attn_norm.weight,1,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+38,blk.1.hc_attn_up.weight,1,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+39,blk.1.hc_ffn_down_inject.weight,1,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+40,blk.1.hc_ffn_norm.weight,1,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+41,blk.1.hc_ffn_up.weight,1,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+42,blk.1.ple_conv1d.weight,1,ple,PLE 投影（主 shard 部分）,BF16,fp,GPU,GPU,GPU,GPU,,PLE 主成本＝NVMe n-gram 表查找（GET_ROWS，§7.3）；conv1d 动态形状；主 shard 投影小，GPU 足够
+43,blk.1.ple_key.weight,1,ple,PLE 投影（主 shard 部分）,BF16,fp,GPU,GPU,GPU,GPU,,PLE 主成本＝NVMe n-gram 表查找（GET_ROWS，§7.3）；conv1d 动态形状；主 shard 投影小，GPU 足够
+44,blk.1.ple_norm_conv.weight,1,ple,PLE 投影（主 shard 部分）,F32,fp,GPU,GPU,GPU,GPU,,PLE 主成本＝NVMe n-gram 表查找（GET_ROWS，§7.3）；conv1d 动态形状；主 shard 投影小，GPU 足够
+45,blk.1.ple_norm_key.weight,1,ple,PLE 投影（主 shard 部分）,F32,fp,GPU,GPU,GPU,GPU,,PLE 主成本＝NVMe n-gram 表查找（GET_ROWS，§7.3）；conv1d 动态形状；主 shard 投影小，GPU 足够
+46,blk.1.ple_norm_query.weight,1,ple,PLE 投影（主 shard 部分）,F32,fp,GPU,GPU,GPU,GPU,,PLE 主成本＝NVMe n-gram 表查找（GET_ROWS，§7.3）；conv1d 动态形状；主 shard 投影小，GPU 足够
+47,blk.1.ple_value.weight,1,ple,PLE 投影（主 shard 部分）,BF16,fp,GPU,GPU,GPU,GPU,,PLE 主成本＝NVMe n-gram 表查找（GET_ROWS，§7.3）；conv1d 动态形状；主 shard 投影小，GPU 足够
+48,blk.1.ssm_a,1,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+49,blk.1.ssm_beta_alpha.weight,1,ssm_core,GDN/SSM 递归核（conv/state/gate）,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+50,blk.1.ssm_conv1d.weight,1,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+51,blk.1.ssm_dt.bias,1,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+52,blk.1.ssm_norm.weight,1,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+53,blk.1.ssm_out.weight,1,ssm_out,SSM/GDN 输出投影,Q5_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,SSM 输出投影（K-quant 档为主）；NPU 8-bit 无障碍（§5.3）
+54,blk.2.attn_qkv_gate.weight,2,attn_qkv_gate,GDN 融合 QKV+gate,Q4_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,融合 QKV+gate 图级用现有原语表达（qwen4exp.cpp，§5.3）；NPU 融合形状 P2 实测
+55,blk.2.ffn_down_exps.weight,2,moe_experts,routed experts（MUL_MAT_ID）,IQ2_XS,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+56,blk.2.ffn_down_shexp.weight,2,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+57,blk.2.ffn_gate_exps.weight,2,moe_experts,routed experts（MUL_MAT_ID）,IQ2_XXS,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+58,blk.2.ffn_gate_inp.weight,2,router_gate,专家路由门（top-8 选择）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 router GEMV；top-8 选择经 ARGSORT 表达（无专用 TOP_K op）；索引派发 hop 成本 P2/P3 实测
+59,blk.2.ffn_gate_inp_shexp.weight,2,shexp_gate,shared expert sigmoid 门,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 elementwise（sigmoid 门）
+60,blk.2.ffn_gate_shexp.weight,2,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+61,blk.2.ffn_up_exps.weight,2,moe_experts,routed experts（MUL_MAT_ID）,IQ2_XXS,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+62,blk.2.ffn_up_shexp.weight,2,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+63,blk.2.hc_attn_down_inject.weight,2,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+64,blk.2.hc_attn_norm.weight,2,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+65,blk.2.hc_attn_up.weight,2,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+66,blk.2.hc_ffn_down_inject.weight,2,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+67,blk.2.hc_ffn_norm.weight,2,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+68,blk.2.hc_ffn_up.weight,2,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+69,blk.2.ssm_a,2,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+70,blk.2.ssm_beta_alpha.weight,2,ssm_core,GDN/SSM 递归核（conv/state/gate）,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+71,blk.2.ssm_conv1d.weight,2,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+72,blk.2.ssm_dt.bias,2,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+73,blk.2.ssm_norm.weight,2,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+74,blk.2.ssm_out.weight,2,ssm_out,SSM/GDN 输出投影,Q4_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,SSM 输出投影（K-quant 档为主）；NPU 8-bit 无障碍（§5.3）
+75,blk.3.attn_k.weight,3,attn_k,全注意力 K 投影,BF16,fp,GPU,GPU,GPU,GPU,F32 转换上 NPU 候选（成本收益实测）；当前 BF16 留 GPU,BF16 默认不上 NPU（§5.2）；K/V 保 BF16 是常见做法
+76,blk.3.attn_k_norm.weight,3,attn_norm,注意力 Q/K norm,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 RMS_NORM 已注册；任何后端支持
+77,blk.3.attn_output.weight,3,attn_output,全注意力 O 投影,Q5_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,全注意力 O 投影，干路稠密
+78,blk.3.attn_q.weight,3,attn_q,全注意力 Q 投影,IQ4_XS,IQ,GPU,GPU+NPU(verify),NPU,NPU,,全注意力 Q 投影，干路稠密；IQ4_XS：OV NPU 无 IQ 提取→③ Q4_0/Q4_K 视图（OV 原生 dequant 路径，避开①引擎 u4）
+79,blk.3.attn_q_norm.weight,3,attn_norm,注意力 Q/K norm,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 RMS_NORM 已注册；任何后端支持
+80,blk.3.attn_v.weight,3,attn_v,全注意力 V 投影,BF16,fp,GPU,GPU,GPU,GPU,F32 转换上 NPU 候选（成本收益实测）；当前 BF16 留 GPU,BF16 默认不上 NPU（§5.2）；K/V 保 BF16 是常见做法
+81,blk.3.ffn_down_exps.weight,3,moe_experts,routed experts（MUL_MAT_ID）,IQ2_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+82,blk.3.ffn_down_shexp.weight,3,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+83,blk.3.ffn_gate_exps.weight,3,moe_experts,routed experts（MUL_MAT_ID）,IQ2_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+84,blk.3.ffn_gate_inp.weight,3,router_gate,专家路由门（top-8 选择）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 router GEMV；top-8 选择经 ARGSORT 表达（无专用 TOP_K op）；索引派发 hop 成本 P2/P3 实测
+85,blk.3.ffn_gate_inp_shexp.weight,3,shexp_gate,shared expert sigmoid 门,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 elementwise（sigmoid 门）
+86,blk.3.ffn_gate_shexp.weight,3,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+87,blk.3.ffn_up_exps.weight,3,moe_experts,routed experts（MUL_MAT_ID）,IQ2_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+88,blk.3.ffn_up_shexp.weight,3,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+89,blk.3.hc_attn_down_inject.weight,3,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+90,blk.3.hc_attn_norm.weight,3,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+91,blk.3.hc_attn_up.weight,3,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+92,blk.3.hc_ffn_down_inject.weight,3,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+93,blk.3.hc_ffn_norm.weight,3,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+94,blk.3.hc_ffn_up.weight,3,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+95,blk.3.indexer.k_norm.weight,3,qsa_indexer,QSA indexer,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,QSA indexer：top-k/动态行在 NPU 是痛点（§5.3）；q/k_proj 为 BF16；indexer 倾向留 GPU
+96,blk.3.indexer.k_proj.weight,3,qsa_indexer,QSA indexer,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,QSA indexer：top-k/动态行在 NPU 是痛点（§5.3）；q/k_proj 为 BF16；indexer 倾向留 GPU
+97,blk.3.indexer.q_norm.weight,3,qsa_indexer,QSA indexer,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,QSA indexer：top-k/动态行在 NPU 是痛点（§5.3）；q/k_proj 为 BF16；indexer 倾向留 GPU
+98,blk.3.indexer.q_proj.weight,3,qsa_indexer,QSA indexer,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,QSA indexer：top-k/动态行在 NPU 是痛点（§5.3）；q/k_proj 为 BF16；indexer 倾向留 GPU
+99,blk.4.attn_qkv_gate.weight,4,attn_qkv_gate,GDN 融合 QKV+gate,IQ4_XS,IQ,GPU,GPU+NPU(verify),NPU,NPU,,融合 QKV+gate 图级用现有原语表达（qwen4exp.cpp，§5.3）；NPU 融合形状 P2 实测；IQ4_XS：OV NPU 无 IQ 提取→③ Q4_0/Q4_K 视图（OV 原生 dequant 路径，避开①引擎 u4）
+100,blk.4.ffn_down_exps.weight,4,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+101,blk.4.ffn_down_shexp.weight,4,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+102,blk.4.ffn_gate_exps.weight,4,moe_experts,routed experts（MUL_MAT_ID）,IQ2_XXS,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+103,blk.4.ffn_gate_inp.weight,4,router_gate,专家路由门（top-8 选择）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 router GEMV；top-8 选择经 ARGSORT 表达（无专用 TOP_K op）；索引派发 hop 成本 P2/P3 实测
+104,blk.4.ffn_gate_inp_shexp.weight,4,shexp_gate,shared expert sigmoid 门,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 elementwise（sigmoid 门）
+105,blk.4.ffn_gate_shexp.weight,4,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+106,blk.4.ffn_up_exps.weight,4,moe_experts,routed experts（MUL_MAT_ID）,IQ2_XXS,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+107,blk.4.ffn_up_shexp.weight,4,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+108,blk.4.hc_attn_down_inject.weight,4,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+109,blk.4.hc_attn_norm.weight,4,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+110,blk.4.hc_attn_up.weight,4,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+111,blk.4.hc_ffn_down_inject.weight,4,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+112,blk.4.hc_ffn_norm.weight,4,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+113,blk.4.hc_ffn_up.weight,4,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+114,blk.4.ssm_a,4,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+115,blk.4.ssm_beta_alpha.weight,4,ssm_core,GDN/SSM 递归核（conv/state/gate）,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+116,blk.4.ssm_conv1d.weight,4,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+117,blk.4.ssm_dt.bias,4,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+118,blk.4.ssm_norm.weight,4,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+119,blk.4.ssm_out.weight,4,ssm_out,SSM/GDN 输出投影,Q5_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,SSM 输出投影（K-quant 档为主）；NPU 8-bit 无障碍（§5.3）
+120,blk.5.attn_qkv_gate.weight,5,attn_qkv_gate,GDN 融合 QKV+gate,Q4_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,融合 QKV+gate 图级用现有原语表达（qwen4exp.cpp，§5.3）；NPU 融合形状 P2 实测
+121,blk.5.ffn_down_exps.weight,5,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+122,blk.5.ffn_down_shexp.weight,5,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+123,blk.5.ffn_gate_exps.weight,5,moe_experts,routed experts（MUL_MAT_ID）,IQ2_XS,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+124,blk.5.ffn_gate_inp.weight,5,router_gate,专家路由门（top-8 选择）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 router GEMV；top-8 选择经 ARGSORT 表达（无专用 TOP_K op）；索引派发 hop 成本 P2/P3 实测
+125,blk.5.ffn_gate_inp_shexp.weight,5,shexp_gate,shared expert sigmoid 门,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 elementwise（sigmoid 门）
+126,blk.5.ffn_gate_shexp.weight,5,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+127,blk.5.ffn_up_exps.weight,5,moe_experts,routed experts（MUL_MAT_ID）,IQ2_XS,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+128,blk.5.ffn_up_shexp.weight,5,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+129,blk.5.hc_attn_down_inject.weight,5,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+130,blk.5.hc_attn_norm.weight,5,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+131,blk.5.hc_attn_up.weight,5,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+132,blk.5.hc_ffn_down_inject.weight,5,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+133,blk.5.hc_ffn_norm.weight,5,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+134,blk.5.hc_ffn_up.weight,5,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+135,blk.5.ssm_a,5,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+136,blk.5.ssm_beta_alpha.weight,5,ssm_core,GDN/SSM 递归核（conv/state/gate）,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+137,blk.5.ssm_conv1d.weight,5,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+138,blk.5.ssm_dt.bias,5,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+139,blk.5.ssm_norm.weight,5,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+140,blk.5.ssm_out.weight,5,ssm_out,SSM/GDN 输出投影,Q5_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,SSM 输出投影（K-quant 档为主）；NPU 8-bit 无障碍（§5.3）
+141,blk.6.attn_qkv_gate.weight,6,attn_qkv_gate,GDN 融合 QKV+gate,Q4_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,融合 QKV+gate 图级用现有原语表达（qwen4exp.cpp，§5.3）；NPU 融合形状 P2 实测
+142,blk.6.ffn_down_exps.weight,6,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+143,blk.6.ffn_down_shexp.weight,6,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+144,blk.6.ffn_gate_exps.weight,6,moe_experts,routed experts（MUL_MAT_ID）,IQ2_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+145,blk.6.ffn_gate_inp.weight,6,router_gate,专家路由门（top-8 选择）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 router GEMV；top-8 选择经 ARGSORT 表达（无专用 TOP_K op）；索引派发 hop 成本 P2/P3 实测
+146,blk.6.ffn_gate_inp_shexp.weight,6,shexp_gate,shared expert sigmoid 门,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 elementwise（sigmoid 门）
+147,blk.6.ffn_gate_shexp.weight,6,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+148,blk.6.ffn_up_exps.weight,6,moe_experts,routed experts（MUL_MAT_ID）,IQ2_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+149,blk.6.ffn_up_shexp.weight,6,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+150,blk.6.hc_attn_down_inject.weight,6,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+151,blk.6.hc_attn_norm.weight,6,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+152,blk.6.hc_attn_up.weight,6,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+153,blk.6.hc_ffn_down_inject.weight,6,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+154,blk.6.hc_ffn_norm.weight,6,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+155,blk.6.hc_ffn_up.weight,6,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+156,blk.6.ssm_a,6,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+157,blk.6.ssm_beta_alpha.weight,6,ssm_core,GDN/SSM 递归核（conv/state/gate）,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+158,blk.6.ssm_conv1d.weight,6,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+159,blk.6.ssm_dt.bias,6,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+160,blk.6.ssm_norm.weight,6,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+161,blk.6.ssm_out.weight,6,ssm_out,SSM/GDN 输出投影,Q6_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,SSM 输出投影（K-quant 档为主）；NPU 8-bit 无障碍（§5.3）
+162,blk.7.attn_k.weight,7,attn_k,全注意力 K 投影,BF16,fp,GPU,GPU,GPU,GPU,F32 转换上 NPU 候选（成本收益实测）；当前 BF16 留 GPU,BF16 默认不上 NPU（§5.2）；K/V 保 BF16 是常见做法
+163,blk.7.attn_k_norm.weight,7,attn_norm,注意力 Q/K norm,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 RMS_NORM 已注册；任何后端支持
+164,blk.7.attn_output.weight,7,attn_output,全注意力 O 投影,Q4_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,全注意力 O 投影，干路稠密
+165,blk.7.attn_q.weight,7,attn_q,全注意力 Q 投影,IQ4_XS,IQ,GPU,GPU+NPU(verify),NPU,NPU,,全注意力 Q 投影，干路稠密；IQ4_XS：OV NPU 无 IQ 提取→③ Q4_0/Q4_K 视图（OV 原生 dequant 路径，避开①引擎 u4）
+166,blk.7.attn_q_norm.weight,7,attn_norm,注意力 Q/K norm,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 RMS_NORM 已注册；任何后端支持
+167,blk.7.attn_v.weight,7,attn_v,全注意力 V 投影,BF16,fp,GPU,GPU,GPU,GPU,F32 转换上 NPU 候选（成本收益实测）；当前 BF16 留 GPU,BF16 默认不上 NPU（§5.2）；K/V 保 BF16 是常见做法
+168,blk.7.ffn_down_exps.weight,7,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+169,blk.7.ffn_down_shexp.weight,7,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+170,blk.7.ffn_gate_exps.weight,7,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+171,blk.7.ffn_gate_inp.weight,7,router_gate,专家路由门（top-8 选择）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 router GEMV；top-8 选择经 ARGSORT 表达（无专用 TOP_K op）；索引派发 hop 成本 P2/P3 实测
+172,blk.7.ffn_gate_inp_shexp.weight,7,shexp_gate,shared expert sigmoid 门,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 elementwise（sigmoid 门）
+173,blk.7.ffn_gate_shexp.weight,7,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+174,blk.7.ffn_up_exps.weight,7,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+175,blk.7.ffn_up_shexp.weight,7,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+176,blk.7.hc_attn_down_inject.weight,7,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+177,blk.7.hc_attn_norm.weight,7,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+178,blk.7.hc_attn_up.weight,7,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+179,blk.7.hc_ffn_down_inject.weight,7,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+180,blk.7.hc_ffn_norm.weight,7,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+181,blk.7.hc_ffn_up.weight,7,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+182,blk.7.indexer.k_norm.weight,7,qsa_indexer,QSA indexer,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,QSA indexer：top-k/动态行在 NPU 是痛点（§5.3）；q/k_proj 为 BF16；indexer 倾向留 GPU
+183,blk.7.indexer.k_proj.weight,7,qsa_indexer,QSA indexer,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,QSA indexer：top-k/动态行在 NPU 是痛点（§5.3）；q/k_proj 为 BF16；indexer 倾向留 GPU
+184,blk.7.indexer.q_norm.weight,7,qsa_indexer,QSA indexer,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,QSA indexer：top-k/动态行在 NPU 是痛点（§5.3）；q/k_proj 为 BF16；indexer 倾向留 GPU
+185,blk.7.indexer.q_proj.weight,7,qsa_indexer,QSA indexer,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,QSA indexer：top-k/动态行在 NPU 是痛点（§5.3）；q/k_proj 为 BF16；indexer 倾向留 GPU
+186,blk.8.attn_qkv_gate.weight,8,attn_qkv_gate,GDN 融合 QKV+gate,Q5_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,融合 QKV+gate 图级用现有原语表达（qwen4exp.cpp，§5.3）；NPU 融合形状 P2 实测
+187,blk.8.ffn_down_exps.weight,8,moe_experts,routed experts（MUL_MAT_ID）,IQ3_XXS,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+188,blk.8.ffn_down_shexp.weight,8,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+189,blk.8.ffn_gate_exps.weight,8,moe_experts,routed experts（MUL_MAT_ID）,IQ2_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+190,blk.8.ffn_gate_inp.weight,8,router_gate,专家路由门（top-8 选择）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 router GEMV；top-8 选择经 ARGSORT 表达（无专用 TOP_K op）；索引派发 hop 成本 P2/P3 实测
+191,blk.8.ffn_gate_inp_shexp.weight,8,shexp_gate,shared expert sigmoid 门,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 elementwise（sigmoid 门）
+192,blk.8.ffn_gate_shexp.weight,8,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+193,blk.8.ffn_up_exps.weight,8,moe_experts,routed experts（MUL_MAT_ID）,IQ2_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+194,blk.8.ffn_up_shexp.weight,8,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+195,blk.8.hc_attn_down_inject.weight,8,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+196,blk.8.hc_attn_norm.weight,8,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+197,blk.8.hc_attn_up.weight,8,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+198,blk.8.hc_ffn_down_inject.weight,8,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+199,blk.8.hc_ffn_norm.weight,8,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+200,blk.8.hc_ffn_up.weight,8,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+201,blk.8.ssm_a,8,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+202,blk.8.ssm_beta_alpha.weight,8,ssm_core,GDN/SSM 递归核（conv/state/gate）,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+203,blk.8.ssm_conv1d.weight,8,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+204,blk.8.ssm_dt.bias,8,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+205,blk.8.ssm_norm.weight,8,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+206,blk.8.ssm_out.weight,8,ssm_out,SSM/GDN 输出投影,IQ4_XS,IQ,GPU,GPU+NPU(verify),NPU,NPU,,SSM 输出投影（K-quant 档为主）；NPU 8-bit 无障碍（§5.3）；IQ4_XS：OV NPU 无 IQ 提取→③ Q4_0/Q4_K 视图（OV 原生 dequant 路径，避开①引擎 u4）
+207,blk.9.attn_qkv_gate.weight,9,attn_qkv_gate,GDN 融合 QKV+gate,IQ4_XS,IQ,GPU,GPU+NPU(verify),NPU,NPU,,融合 QKV+gate 图级用现有原语表达（qwen4exp.cpp，§5.3）；NPU 融合形状 P2 实测；IQ4_XS：OV NPU 无 IQ 提取→③ Q4_0/Q4_K 视图（OV 原生 dequant 路径，避开①引擎 u4）
+208,blk.9.ffn_down_exps.weight,9,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+209,blk.9.ffn_down_shexp.weight,9,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+210,blk.9.ffn_gate_exps.weight,9,moe_experts,routed experts（MUL_MAT_ID）,IQ2_XXS,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+211,blk.9.ffn_gate_inp.weight,9,router_gate,专家路由门（top-8 选择）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 router GEMV；top-8 选择经 ARGSORT 表达（无专用 TOP_K op）；索引派发 hop 成本 P2/P3 实测
+212,blk.9.ffn_gate_inp_shexp.weight,9,shexp_gate,shared expert sigmoid 门,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 elementwise（sigmoid 门）
+213,blk.9.ffn_gate_shexp.weight,9,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+214,blk.9.ffn_up_exps.weight,9,moe_experts,routed experts（MUL_MAT_ID）,IQ2_XXS,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+215,blk.9.ffn_up_shexp.weight,9,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+216,blk.9.hc_attn_down_inject.weight,9,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+217,blk.9.hc_attn_norm.weight,9,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+218,blk.9.hc_attn_up.weight,9,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+219,blk.9.hc_ffn_down_inject.weight,9,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+220,blk.9.hc_ffn_norm.weight,9,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+221,blk.9.hc_ffn_up.weight,9,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+222,blk.9.ssm_a,9,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+223,blk.9.ssm_beta_alpha.weight,9,ssm_core,GDN/SSM 递归核（conv/state/gate）,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+224,blk.9.ssm_conv1d.weight,9,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+225,blk.9.ssm_dt.bias,9,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+226,blk.9.ssm_norm.weight,9,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+227,blk.9.ssm_out.weight,9,ssm_out,SSM/GDN 输出投影,Q6_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,SSM 输出投影（K-quant 档为主）；NPU 8-bit 无障碍（§5.3）
+228,blk.10.attn_qkv_gate.weight,10,attn_qkv_gate,GDN 融合 QKV+gate,Q5_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,融合 QKV+gate 图级用现有原语表达（qwen4exp.cpp，§5.3）；NPU 融合形状 P2 实测
+229,blk.10.ffn_down_exps.weight,10,moe_experts,routed experts（MUL_MAT_ID）,IQ3_XXS,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+230,blk.10.ffn_down_shexp.weight,10,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+231,blk.10.ffn_gate_exps.weight,10,moe_experts,routed experts（MUL_MAT_ID）,IQ2_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+232,blk.10.ffn_gate_inp.weight,10,router_gate,专家路由门（top-8 选择）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 router GEMV；top-8 选择经 ARGSORT 表达（无专用 TOP_K op）；索引派发 hop 成本 P2/P3 实测
+233,blk.10.ffn_gate_inp_shexp.weight,10,shexp_gate,shared expert sigmoid 门,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 elementwise（sigmoid 门）
+234,blk.10.ffn_gate_shexp.weight,10,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+235,blk.10.ffn_up_exps.weight,10,moe_experts,routed experts（MUL_MAT_ID）,IQ2_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+236,blk.10.ffn_up_shexp.weight,10,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+237,blk.10.hc_attn_down_inject.weight,10,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+238,blk.10.hc_attn_norm.weight,10,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+239,blk.10.hc_attn_up.weight,10,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+240,blk.10.hc_ffn_down_inject.weight,10,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+241,blk.10.hc_ffn_norm.weight,10,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+242,blk.10.hc_ffn_up.weight,10,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+243,blk.10.ssm_a,10,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+244,blk.10.ssm_beta_alpha.weight,10,ssm_core,GDN/SSM 递归核（conv/state/gate）,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+245,blk.10.ssm_conv1d.weight,10,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+246,blk.10.ssm_dt.bias,10,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+247,blk.10.ssm_norm.weight,10,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+248,blk.10.ssm_out.weight,10,ssm_out,SSM/GDN 输出投影,Q5_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,SSM 输出投影（K-quant 档为主）；NPU 8-bit 无障碍（§5.3）
+249,blk.11.attn_k.weight,11,attn_k,全注意力 K 投影,BF16,fp,GPU,GPU,GPU,GPU,F32 转换上 NPU 候选（成本收益实测）；当前 BF16 留 GPU,BF16 默认不上 NPU（§5.2）；K/V 保 BF16 是常见做法
+250,blk.11.attn_k_norm.weight,11,attn_norm,注意力 Q/K norm,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 RMS_NORM 已注册；任何后端支持
+251,blk.11.attn_output.weight,11,attn_output,全注意力 O 投影,Q5_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,全注意力 O 投影，干路稠密
+252,blk.11.attn_q.weight,11,attn_q,全注意力 Q 投影,Q4_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,全注意力 Q 投影，干路稠密
+253,blk.11.attn_q_norm.weight,11,attn_norm,注意力 Q/K norm,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 RMS_NORM 已注册；任何后端支持
+254,blk.11.attn_v.weight,11,attn_v,全注意力 V 投影,BF16,fp,GPU,GPU,GPU,GPU,F32 转换上 NPU 候选（成本收益实测）；当前 BF16 留 GPU,BF16 默认不上 NPU（§5.2）；K/V 保 BF16 是常见做法
+255,blk.11.ffn_down_exps.weight,11,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+256,blk.11.ffn_down_shexp.weight,11,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+257,blk.11.ffn_gate_exps.weight,11,moe_experts,routed experts（MUL_MAT_ID）,IQ2_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+258,blk.11.ffn_gate_inp.weight,11,router_gate,专家路由门（top-8 选择）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 router GEMV；top-8 选择经 ARGSORT 表达（无专用 TOP_K op）；索引派发 hop 成本 P2/P3 实测
+259,blk.11.ffn_gate_inp_shexp.weight,11,shexp_gate,shared expert sigmoid 门,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 elementwise（sigmoid 门）
+260,blk.11.ffn_gate_shexp.weight,11,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+261,blk.11.ffn_up_exps.weight,11,moe_experts,routed experts（MUL_MAT_ID）,IQ2_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+262,blk.11.ffn_up_shexp.weight,11,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+263,blk.11.hc_attn_down_inject.weight,11,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+264,blk.11.hc_attn_norm.weight,11,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+265,blk.11.hc_attn_up.weight,11,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+266,blk.11.hc_ffn_down_inject.weight,11,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+267,blk.11.hc_ffn_norm.weight,11,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+268,blk.11.hc_ffn_up.weight,11,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+269,blk.11.indexer.k_norm.weight,11,qsa_indexer,QSA indexer,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,QSA indexer：top-k/动态行在 NPU 是痛点（§5.3）；q/k_proj 为 BF16；indexer 倾向留 GPU
+270,blk.11.indexer.k_proj.weight,11,qsa_indexer,QSA indexer,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,QSA indexer：top-k/动态行在 NPU 是痛点（§5.3）；q/k_proj 为 BF16；indexer 倾向留 GPU
+271,blk.11.indexer.q_norm.weight,11,qsa_indexer,QSA indexer,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,QSA indexer：top-k/动态行在 NPU 是痛点（§5.3）；q/k_proj 为 BF16；indexer 倾向留 GPU
+272,blk.11.indexer.q_proj.weight,11,qsa_indexer,QSA indexer,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,QSA indexer：top-k/动态行在 NPU 是痛点（§5.3）；q/k_proj 为 BF16；indexer 倾向留 GPU
+273,blk.12.attn_qkv_gate.weight,12,attn_qkv_gate,GDN 融合 QKV+gate,Q5_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,融合 QKV+gate 图级用现有原语表达（qwen4exp.cpp，§5.3）；NPU 融合形状 P2 实测
+274,blk.12.ffn_down_exps.weight,12,moe_experts,routed experts（MUL_MAT_ID）,IQ2_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+275,blk.12.ffn_down_shexp.weight,12,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+276,blk.12.ffn_gate_exps.weight,12,moe_experts,routed experts（MUL_MAT_ID）,IQ2_XS,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+277,blk.12.ffn_gate_inp.weight,12,router_gate,专家路由门（top-8 选择）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 router GEMV；top-8 选择经 ARGSORT 表达（无专用 TOP_K op）；索引派发 hop 成本 P2/P3 实测
+278,blk.12.ffn_gate_inp_shexp.weight,12,shexp_gate,shared expert sigmoid 门,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 elementwise（sigmoid 门）
+279,blk.12.ffn_gate_shexp.weight,12,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+280,blk.12.ffn_up_exps.weight,12,moe_experts,routed experts（MUL_MAT_ID）,IQ2_XS,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+281,blk.12.ffn_up_shexp.weight,12,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+282,blk.12.hc_attn_down_inject.weight,12,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+283,blk.12.hc_attn_norm.weight,12,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+284,blk.12.hc_attn_up.weight,12,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+285,blk.12.hc_ffn_down_inject.weight,12,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+286,blk.12.hc_ffn_norm.weight,12,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+287,blk.12.hc_ffn_up.weight,12,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+288,blk.12.ssm_a,12,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+289,blk.12.ssm_beta_alpha.weight,12,ssm_core,GDN/SSM 递归核（conv/state/gate）,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+290,blk.12.ssm_conv1d.weight,12,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+291,blk.12.ssm_dt.bias,12,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+292,blk.12.ssm_norm.weight,12,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+293,blk.12.ssm_out.weight,12,ssm_out,SSM/GDN 输出投影,Q6_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,SSM 输出投影（K-quant 档为主）；NPU 8-bit 无障碍（§5.3）
+294,blk.13.attn_qkv_gate.weight,13,attn_qkv_gate,GDN 融合 QKV+gate,Q5_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,融合 QKV+gate 图级用现有原语表达（qwen4exp.cpp，§5.3）；NPU 融合形状 P2 实测
+295,blk.13.ffn_down_exps.weight,13,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+296,blk.13.ffn_down_shexp.weight,13,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+297,blk.13.ffn_gate_exps.weight,13,moe_experts,routed experts（MUL_MAT_ID）,IQ3_XXS,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+298,blk.13.ffn_gate_inp.weight,13,router_gate,专家路由门（top-8 选择）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 router GEMV；top-8 选择经 ARGSORT 表达（无专用 TOP_K op）；索引派发 hop 成本 P2/P3 实测
+299,blk.13.ffn_gate_inp_shexp.weight,13,shexp_gate,shared expert sigmoid 门,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 elementwise（sigmoid 门）
+300,blk.13.ffn_gate_shexp.weight,13,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+301,blk.13.ffn_up_exps.weight,13,moe_experts,routed experts（MUL_MAT_ID）,IQ3_XXS,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+302,blk.13.ffn_up_shexp.weight,13,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+303,blk.13.hc_attn_down_inject.weight,13,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+304,blk.13.hc_attn_norm.weight,13,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+305,blk.13.hc_attn_up.weight,13,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+306,blk.13.hc_ffn_down_inject.weight,13,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+307,blk.13.hc_ffn_norm.weight,13,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+308,blk.13.hc_ffn_up.weight,13,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+309,blk.13.ssm_a,13,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+310,blk.13.ssm_beta_alpha.weight,13,ssm_core,GDN/SSM 递归核（conv/state/gate）,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+311,blk.13.ssm_conv1d.weight,13,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+312,blk.13.ssm_dt.bias,13,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+313,blk.13.ssm_norm.weight,13,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+314,blk.13.ssm_out.weight,13,ssm_out,SSM/GDN 输出投影,Q5_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,SSM 输出投影（K-quant 档为主）；NPU 8-bit 无障碍（§5.3）
+315,blk.14.attn_qkv_gate.weight,14,attn_qkv_gate,GDN 融合 QKV+gate,Q5_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,融合 QKV+gate 图级用现有原语表达（qwen4exp.cpp，§5.3）；NPU 融合形状 P2 实测
+316,blk.14.ffn_down_exps.weight,14,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+317,blk.14.ffn_down_shexp.weight,14,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+318,blk.14.ffn_gate_exps.weight,14,moe_experts,routed experts（MUL_MAT_ID）,IQ2_XXS,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+319,blk.14.ffn_gate_inp.weight,14,router_gate,专家路由门（top-8 选择）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 router GEMV；top-8 选择经 ARGSORT 表达（无专用 TOP_K op）；索引派发 hop 成本 P2/P3 实测
+320,blk.14.ffn_gate_inp_shexp.weight,14,shexp_gate,shared expert sigmoid 门,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 elementwise（sigmoid 门）
+321,blk.14.ffn_gate_shexp.weight,14,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+322,blk.14.ffn_up_exps.weight,14,moe_experts,routed experts（MUL_MAT_ID）,IQ2_XXS,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+323,blk.14.ffn_up_shexp.weight,14,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+324,blk.14.hc_attn_down_inject.weight,14,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+325,blk.14.hc_attn_norm.weight,14,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+326,blk.14.hc_attn_up.weight,14,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+327,blk.14.hc_ffn_down_inject.weight,14,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+328,blk.14.hc_ffn_norm.weight,14,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+329,blk.14.hc_ffn_up.weight,14,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+330,blk.14.ssm_a,14,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+331,blk.14.ssm_beta_alpha.weight,14,ssm_core,GDN/SSM 递归核（conv/state/gate）,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+332,blk.14.ssm_conv1d.weight,14,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+333,blk.14.ssm_dt.bias,14,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+334,blk.14.ssm_norm.weight,14,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+335,blk.14.ssm_out.weight,14,ssm_out,SSM/GDN 输出投影,Q5_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,SSM 输出投影（K-quant 档为主）；NPU 8-bit 无障碍（§5.3）
+336,blk.15.attn_k.weight,15,attn_k,全注意力 K 投影,BF16,fp,GPU,GPU,GPU,GPU,F32 转换上 NPU 候选（成本收益实测）；当前 BF16 留 GPU,BF16 默认不上 NPU（§5.2）；K/V 保 BF16 是常见做法
+337,blk.15.attn_k_norm.weight,15,attn_norm,注意力 Q/K norm,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 RMS_NORM 已注册；任何后端支持
+338,blk.15.attn_output.weight,15,attn_output,全注意力 O 投影,Q6_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,全注意力 O 投影，干路稠密
+339,blk.15.attn_q.weight,15,attn_q,全注意力 Q 投影,Q5_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,全注意力 Q 投影，干路稠密
+340,blk.15.attn_q_norm.weight,15,attn_norm,注意力 Q/K norm,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 RMS_NORM 已注册；任何后端支持
+341,blk.15.attn_v.weight,15,attn_v,全注意力 V 投影,BF16,fp,GPU,GPU,GPU,GPU,F32 转换上 NPU 候选（成本收益实测）；当前 BF16 留 GPU,BF16 默认不上 NPU（§5.2）；K/V 保 BF16 是常见做法
+342,blk.15.ffn_down_exps.weight,15,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+343,blk.15.ffn_down_shexp.weight,15,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+344,blk.15.ffn_gate_exps.weight,15,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+345,blk.15.ffn_gate_inp.weight,15,router_gate,专家路由门（top-8 选择）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 router GEMV；top-8 选择经 ARGSORT 表达（无专用 TOP_K op）；索引派发 hop 成本 P2/P3 实测
+346,blk.15.ffn_gate_inp_shexp.weight,15,shexp_gate,shared expert sigmoid 门,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 elementwise（sigmoid 门）
+347,blk.15.ffn_gate_shexp.weight,15,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+348,blk.15.ffn_up_exps.weight,15,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+349,blk.15.ffn_up_shexp.weight,15,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+350,blk.15.hc_attn_down_inject.weight,15,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+351,blk.15.hc_attn_norm.weight,15,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+352,blk.15.hc_attn_up.weight,15,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+353,blk.15.hc_ffn_down_inject.weight,15,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+354,blk.15.hc_ffn_norm.weight,15,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+355,blk.15.hc_ffn_up.weight,15,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+356,blk.15.indexer.k_norm.weight,15,qsa_indexer,QSA indexer,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,QSA indexer：top-k/动态行在 NPU 是痛点（§5.3）；q/k_proj 为 BF16；indexer 倾向留 GPU
+357,blk.15.indexer.k_proj.weight,15,qsa_indexer,QSA indexer,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,QSA indexer：top-k/动态行在 NPU 是痛点（§5.3）；q/k_proj 为 BF16；indexer 倾向留 GPU
+358,blk.15.indexer.q_norm.weight,15,qsa_indexer,QSA indexer,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,QSA indexer：top-k/动态行在 NPU 是痛点（§5.3）；q/k_proj 为 BF16；indexer 倾向留 GPU
+359,blk.15.indexer.q_proj.weight,15,qsa_indexer,QSA indexer,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,QSA indexer：top-k/动态行在 NPU 是痛点（§5.3）；q/k_proj 为 BF16；indexer 倾向留 GPU
+360,blk.16.attn_qkv_gate.weight,16,attn_qkv_gate,GDN 融合 QKV+gate,Q5_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,融合 QKV+gate 图级用现有原语表达（qwen4exp.cpp，§5.3）；NPU 融合形状 P2 实测
+361,blk.16.ffn_down_exps.weight,16,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+362,blk.16.ffn_down_shexp.weight,16,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+363,blk.16.ffn_gate_exps.weight,16,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+364,blk.16.ffn_gate_inp.weight,16,router_gate,专家路由门（top-8 选择）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 router GEMV；top-8 选择经 ARGSORT 表达（无专用 TOP_K op）；索引派发 hop 成本 P2/P3 实测
+365,blk.16.ffn_gate_inp_shexp.weight,16,shexp_gate,shared expert sigmoid 门,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 elementwise（sigmoid 门）
+366,blk.16.ffn_gate_shexp.weight,16,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+367,blk.16.ffn_up_exps.weight,16,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+368,blk.16.ffn_up_shexp.weight,16,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+369,blk.16.hc_attn_down_inject.weight,16,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+370,blk.16.hc_attn_norm.weight,16,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+371,blk.16.hc_attn_up.weight,16,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+372,blk.16.hc_ffn_down_inject.weight,16,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+373,blk.16.hc_ffn_norm.weight,16,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+374,blk.16.hc_ffn_up.weight,16,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+375,blk.16.ssm_a,16,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+376,blk.16.ssm_beta_alpha.weight,16,ssm_core,GDN/SSM 递归核（conv/state/gate）,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+377,blk.16.ssm_conv1d.weight,16,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+378,blk.16.ssm_dt.bias,16,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+379,blk.16.ssm_norm.weight,16,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+380,blk.16.ssm_out.weight,16,ssm_out,SSM/GDN 输出投影,Q5_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,SSM 输出投影（K-quant 档为主）；NPU 8-bit 无障碍（§5.3）
+381,blk.17.attn_qkv_gate.weight,17,attn_qkv_gate,GDN 融合 QKV+gate,Q5_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,融合 QKV+gate 图级用现有原语表达（qwen4exp.cpp，§5.3）；NPU 融合形状 P2 实测
+382,blk.17.ffn_down_exps.weight,17,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+383,blk.17.ffn_down_shexp.weight,17,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+384,blk.17.ffn_gate_exps.weight,17,moe_experts,routed experts（MUL_MAT_ID）,IQ2_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+385,blk.17.ffn_gate_inp.weight,17,router_gate,专家路由门（top-8 选择）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 router GEMV；top-8 选择经 ARGSORT 表达（无专用 TOP_K op）；索引派发 hop 成本 P2/P3 实测
+386,blk.17.ffn_gate_inp_shexp.weight,17,shexp_gate,shared expert sigmoid 门,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 elementwise（sigmoid 门）
+387,blk.17.ffn_gate_shexp.weight,17,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+388,blk.17.ffn_up_exps.weight,17,moe_experts,routed experts（MUL_MAT_ID）,IQ2_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+389,blk.17.ffn_up_shexp.weight,17,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+390,blk.17.hc_attn_down_inject.weight,17,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+391,blk.17.hc_attn_norm.weight,17,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+392,blk.17.hc_attn_up.weight,17,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+393,blk.17.hc_ffn_down_inject.weight,17,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+394,blk.17.hc_ffn_norm.weight,17,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+395,blk.17.hc_ffn_up.weight,17,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+396,blk.17.ssm_a,17,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+397,blk.17.ssm_beta_alpha.weight,17,ssm_core,GDN/SSM 递归核（conv/state/gate）,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+398,blk.17.ssm_conv1d.weight,17,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+399,blk.17.ssm_dt.bias,17,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+400,blk.17.ssm_norm.weight,17,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+401,blk.17.ssm_out.weight,17,ssm_out,SSM/GDN 输出投影,Q5_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,SSM 输出投影（K-quant 档为主）；NPU 8-bit 无障碍（§5.3）
+402,blk.18.attn_qkv_gate.weight,18,attn_qkv_gate,GDN 融合 QKV+gate,Q5_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,融合 QKV+gate 图级用现有原语表达（qwen4exp.cpp，§5.3）；NPU 融合形状 P2 实测
+403,blk.18.ffn_down_exps.weight,18,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+404,blk.18.ffn_down_shexp.weight,18,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+405,blk.18.ffn_gate_exps.weight,18,moe_experts,routed experts（MUL_MAT_ID）,IQ2_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+406,blk.18.ffn_gate_inp.weight,18,router_gate,专家路由门（top-8 选择）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 router GEMV；top-8 选择经 ARGSORT 表达（无专用 TOP_K op）；索引派发 hop 成本 P2/P3 实测
+407,blk.18.ffn_gate_inp_shexp.weight,18,shexp_gate,shared expert sigmoid 门,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 elementwise（sigmoid 门）
+408,blk.18.ffn_gate_shexp.weight,18,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+409,blk.18.ffn_up_exps.weight,18,moe_experts,routed experts（MUL_MAT_ID）,IQ2_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+410,blk.18.ffn_up_shexp.weight,18,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+411,blk.18.hc_attn_down_inject.weight,18,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+412,blk.18.hc_attn_norm.weight,18,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+413,blk.18.hc_attn_up.weight,18,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+414,blk.18.hc_ffn_down_inject.weight,18,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+415,blk.18.hc_ffn_norm.weight,18,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+416,blk.18.hc_ffn_up.weight,18,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+417,blk.18.ssm_a,18,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+418,blk.18.ssm_beta_alpha.weight,18,ssm_core,GDN/SSM 递归核（conv/state/gate）,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+419,blk.18.ssm_conv1d.weight,18,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+420,blk.18.ssm_dt.bias,18,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+421,blk.18.ssm_norm.weight,18,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+422,blk.18.ssm_out.weight,18,ssm_out,SSM/GDN 输出投影,Q5_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,SSM 输出投影（K-quant 档为主）；NPU 8-bit 无障碍（§5.3）
+423,blk.19.attn_k.weight,19,attn_k,全注意力 K 投影,BF16,fp,GPU,GPU,GPU,GPU,F32 转换上 NPU 候选（成本收益实测）；当前 BF16 留 GPU,BF16 默认不上 NPU（§5.2）；K/V 保 BF16 是常见做法
+424,blk.19.attn_k_norm.weight,19,attn_norm,注意力 Q/K norm,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 RMS_NORM 已注册；任何后端支持
+425,blk.19.attn_output.weight,19,attn_output,全注意力 O 投影,Q6_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,全注意力 O 投影，干路稠密
+426,blk.19.attn_q.weight,19,attn_q,全注意力 Q 投影,Q5_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,全注意力 Q 投影，干路稠密
+427,blk.19.attn_q_norm.weight,19,attn_norm,注意力 Q/K norm,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 RMS_NORM 已注册；任何后端支持
+428,blk.19.attn_v.weight,19,attn_v,全注意力 V 投影,BF16,fp,GPU,GPU,GPU,GPU,F32 转换上 NPU 候选（成本收益实测）；当前 BF16 留 GPU,BF16 默认不上 NPU（§5.2）；K/V 保 BF16 是常见做法
+429,blk.19.ffn_down_exps.weight,19,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+430,blk.19.ffn_down_shexp.weight,19,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+431,blk.19.ffn_gate_exps.weight,19,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+432,blk.19.ffn_gate_inp.weight,19,router_gate,专家路由门（top-8 选择）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 router GEMV；top-8 选择经 ARGSORT 表达（无专用 TOP_K op）；索引派发 hop 成本 P2/P3 实测
+433,blk.19.ffn_gate_inp_shexp.weight,19,shexp_gate,shared expert sigmoid 门,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 elementwise（sigmoid 门）
+434,blk.19.ffn_gate_shexp.weight,19,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+435,blk.19.ffn_up_exps.weight,19,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+436,blk.19.ffn_up_shexp.weight,19,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+437,blk.19.hc_attn_down_inject.weight,19,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+438,blk.19.hc_attn_norm.weight,19,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+439,blk.19.hc_attn_up.weight,19,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+440,blk.19.hc_ffn_down_inject.weight,19,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+441,blk.19.hc_ffn_norm.weight,19,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+442,blk.19.hc_ffn_up.weight,19,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+443,blk.19.indexer.k_norm.weight,19,qsa_indexer,QSA indexer,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,QSA indexer：top-k/动态行在 NPU 是痛点（§5.3）；q/k_proj 为 BF16；indexer 倾向留 GPU
+444,blk.19.indexer.k_proj.weight,19,qsa_indexer,QSA indexer,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,QSA indexer：top-k/动态行在 NPU 是痛点（§5.3）；q/k_proj 为 BF16；indexer 倾向留 GPU
+445,blk.19.indexer.q_norm.weight,19,qsa_indexer,QSA indexer,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,QSA indexer：top-k/动态行在 NPU 是痛点（§5.3）；q/k_proj 为 BF16；indexer 倾向留 GPU
+446,blk.19.indexer.q_proj.weight,19,qsa_indexer,QSA indexer,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,QSA indexer：top-k/动态行在 NPU 是痛点（§5.3）；q/k_proj 为 BF16；indexer 倾向留 GPU
+447,blk.20.attn_qkv_gate.weight,20,attn_qkv_gate,GDN 融合 QKV+gate,Q5_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,融合 QKV+gate 图级用现有原语表达（qwen4exp.cpp，§5.3）；NPU 融合形状 P2 实测
+448,blk.20.ffn_down_exps.weight,20,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+449,blk.20.ffn_down_shexp.weight,20,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+450,blk.20.ffn_gate_exps.weight,20,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+451,blk.20.ffn_gate_inp.weight,20,router_gate,专家路由门（top-8 选择）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 router GEMV；top-8 选择经 ARGSORT 表达（无专用 TOP_K op）；索引派发 hop 成本 P2/P3 实测
+452,blk.20.ffn_gate_inp_shexp.weight,20,shexp_gate,shared expert sigmoid 门,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 elementwise（sigmoid 门）
+453,blk.20.ffn_gate_shexp.weight,20,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+454,blk.20.ffn_up_exps.weight,20,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+455,blk.20.ffn_up_shexp.weight,20,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+456,blk.20.hc_attn_down_inject.weight,20,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+457,blk.20.hc_attn_norm.weight,20,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+458,blk.20.hc_attn_up.weight,20,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+459,blk.20.hc_ffn_down_inject.weight,20,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+460,blk.20.hc_ffn_norm.weight,20,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+461,blk.20.hc_ffn_up.weight,20,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+462,blk.20.ssm_a,20,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+463,blk.20.ssm_beta_alpha.weight,20,ssm_core,GDN/SSM 递归核（conv/state/gate）,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+464,blk.20.ssm_conv1d.weight,20,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+465,blk.20.ssm_dt.bias,20,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+466,blk.20.ssm_norm.weight,20,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+467,blk.20.ssm_out.weight,20,ssm_out,SSM/GDN 输出投影,Q5_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,SSM 输出投影（K-quant 档为主）；NPU 8-bit 无障碍（§5.3）
+468,blk.21.attn_qkv_gate.weight,21,attn_qkv_gate,GDN 融合 QKV+gate,Q5_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,融合 QKV+gate 图级用现有原语表达（qwen4exp.cpp，§5.3）；NPU 融合形状 P2 实测
+469,blk.21.ffn_down_exps.weight,21,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+470,blk.21.ffn_down_shexp.weight,21,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+471,blk.21.ffn_gate_exps.weight,21,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+472,blk.21.ffn_gate_inp.weight,21,router_gate,专家路由门（top-8 选择）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 router GEMV；top-8 选择经 ARGSORT 表达（无专用 TOP_K op）；索引派发 hop 成本 P2/P3 实测
+473,blk.21.ffn_gate_inp_shexp.weight,21,shexp_gate,shared expert sigmoid 门,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 elementwise（sigmoid 门）
+474,blk.21.ffn_gate_shexp.weight,21,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+475,blk.21.ffn_up_exps.weight,21,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+476,blk.21.ffn_up_shexp.weight,21,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+477,blk.21.hc_attn_down_inject.weight,21,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+478,blk.21.hc_attn_norm.weight,21,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+479,blk.21.hc_attn_up.weight,21,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+480,blk.21.hc_ffn_down_inject.weight,21,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+481,blk.21.hc_ffn_norm.weight,21,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+482,blk.21.hc_ffn_up.weight,21,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+483,blk.21.ssm_a,21,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+484,blk.21.ssm_beta_alpha.weight,21,ssm_core,GDN/SSM 递归核（conv/state/gate）,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+485,blk.21.ssm_conv1d.weight,21,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+486,blk.21.ssm_dt.bias,21,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+487,blk.21.ssm_norm.weight,21,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+488,blk.21.ssm_out.weight,21,ssm_out,SSM/GDN 输出投影,Q5_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,SSM 输出投影（K-quant 档为主）；NPU 8-bit 无障碍（§5.3）
+489,blk.22.attn_qkv_gate.weight,22,attn_qkv_gate,GDN 融合 QKV+gate,Q5_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,融合 QKV+gate 图级用现有原语表达（qwen4exp.cpp，§5.3）；NPU 融合形状 P2 实测
+490,blk.22.ffn_down_exps.weight,22,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+491,blk.22.ffn_down_shexp.weight,22,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+492,blk.22.ffn_gate_exps.weight,22,moe_experts,routed experts（MUL_MAT_ID）,IQ2_XS,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+493,blk.22.ffn_gate_inp.weight,22,router_gate,专家路由门（top-8 选择）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 router GEMV；top-8 选择经 ARGSORT 表达（无专用 TOP_K op）；索引派发 hop 成本 P2/P3 实测
+494,blk.22.ffn_gate_inp_shexp.weight,22,shexp_gate,shared expert sigmoid 门,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 elementwise（sigmoid 门）
+495,blk.22.ffn_gate_shexp.weight,22,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+496,blk.22.ffn_up_exps.weight,22,moe_experts,routed experts（MUL_MAT_ID）,IQ2_XS,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+497,blk.22.ffn_up_shexp.weight,22,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+498,blk.22.hc_attn_down_inject.weight,22,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+499,blk.22.hc_attn_norm.weight,22,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+500,blk.22.hc_attn_up.weight,22,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+501,blk.22.hc_ffn_down_inject.weight,22,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+502,blk.22.hc_ffn_norm.weight,22,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+503,blk.22.hc_ffn_up.weight,22,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+504,blk.22.ssm_a,22,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+505,blk.22.ssm_beta_alpha.weight,22,ssm_core,GDN/SSM 递归核（conv/state/gate）,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+506,blk.22.ssm_conv1d.weight,22,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+507,blk.22.ssm_dt.bias,22,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+508,blk.22.ssm_norm.weight,22,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+509,blk.22.ssm_out.weight,22,ssm_out,SSM/GDN 输出投影,Q5_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,SSM 输出投影（K-quant 档为主）；NPU 8-bit 无障碍（§5.3）
+510,blk.23.attn_k.weight,23,attn_k,全注意力 K 投影,BF16,fp,GPU,GPU,GPU,GPU,F32 转换上 NPU 候选（成本收益实测）；当前 BF16 留 GPU,BF16 默认不上 NPU（§5.2）；K/V 保 BF16 是常见做法
+511,blk.23.attn_k_norm.weight,23,attn_norm,注意力 Q/K norm,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 RMS_NORM 已注册；任何后端支持
+512,blk.23.attn_output.weight,23,attn_output,全注意力 O 投影,Q5_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,全注意力 O 投影，干路稠密
+513,blk.23.attn_q.weight,23,attn_q,全注意力 Q 投影,Q5_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,全注意力 Q 投影，干路稠密
+514,blk.23.attn_q_norm.weight,23,attn_norm,注意力 Q/K norm,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 RMS_NORM 已注册；任何后端支持
+515,blk.23.attn_v.weight,23,attn_v,全注意力 V 投影,BF16,fp,GPU,GPU,GPU,GPU,F32 转换上 NPU 候选（成本收益实测）；当前 BF16 留 GPU,BF16 默认不上 NPU（§5.2）；K/V 保 BF16 是常见做法
+516,blk.23.ffn_down_exps.weight,23,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+517,blk.23.ffn_down_shexp.weight,23,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+518,blk.23.ffn_gate_exps.weight,23,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+519,blk.23.ffn_gate_inp.weight,23,router_gate,专家路由门（top-8 选择）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 router GEMV；top-8 选择经 ARGSORT 表达（无专用 TOP_K op）；索引派发 hop 成本 P2/P3 实测
+520,blk.23.ffn_gate_inp_shexp.weight,23,shexp_gate,shared expert sigmoid 门,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 elementwise（sigmoid 门）
+521,blk.23.ffn_gate_shexp.weight,23,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+522,blk.23.ffn_up_exps.weight,23,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+523,blk.23.ffn_up_shexp.weight,23,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+524,blk.23.hc_attn_down_inject.weight,23,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+525,blk.23.hc_attn_norm.weight,23,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+526,blk.23.hc_attn_up.weight,23,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+527,blk.23.hc_ffn_down_inject.weight,23,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+528,blk.23.hc_ffn_norm.weight,23,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+529,blk.23.hc_ffn_up.weight,23,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+530,blk.23.indexer.k_norm.weight,23,qsa_indexer,QSA indexer,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,QSA indexer：top-k/动态行在 NPU 是痛点（§5.3）；q/k_proj 为 BF16；indexer 倾向留 GPU
+531,blk.23.indexer.k_proj.weight,23,qsa_indexer,QSA indexer,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,QSA indexer：top-k/动态行在 NPU 是痛点（§5.3）；q/k_proj 为 BF16；indexer 倾向留 GPU
+532,blk.23.indexer.q_norm.weight,23,qsa_indexer,QSA indexer,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,QSA indexer：top-k/动态行在 NPU 是痛点（§5.3）；q/k_proj 为 BF16；indexer 倾向留 GPU
+533,blk.23.indexer.q_proj.weight,23,qsa_indexer,QSA indexer,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,QSA indexer：top-k/动态行在 NPU 是痛点（§5.3）；q/k_proj 为 BF16；indexer 倾向留 GPU
+534,blk.24.attn_qkv_gate.weight,24,attn_qkv_gate,GDN 融合 QKV+gate,Q5_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,融合 QKV+gate 图级用现有原语表达（qwen4exp.cpp，§5.3）；NPU 融合形状 P2 实测
+535,blk.24.ffn_down_exps.weight,24,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+536,blk.24.ffn_down_shexp.weight,24,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+537,blk.24.ffn_gate_exps.weight,24,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+538,blk.24.ffn_gate_inp.weight,24,router_gate,专家路由门（top-8 选择）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 router GEMV；top-8 选择经 ARGSORT 表达（无专用 TOP_K op）；索引派发 hop 成本 P2/P3 实测
+539,blk.24.ffn_gate_inp_shexp.weight,24,shexp_gate,shared expert sigmoid 门,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 elementwise（sigmoid 门）
+540,blk.24.ffn_gate_shexp.weight,24,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+541,blk.24.ffn_up_exps.weight,24,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+542,blk.24.ffn_up_shexp.weight,24,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+543,blk.24.hc_attn_down_inject.weight,24,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+544,blk.24.hc_attn_norm.weight,24,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+545,blk.24.hc_attn_up.weight,24,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+546,blk.24.hc_ffn_down_inject.weight,24,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+547,blk.24.hc_ffn_norm.weight,24,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+548,blk.24.hc_ffn_up.weight,24,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+549,blk.24.ssm_a,24,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+550,blk.24.ssm_beta_alpha.weight,24,ssm_core,GDN/SSM 递归核（conv/state/gate）,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+551,blk.24.ssm_conv1d.weight,24,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+552,blk.24.ssm_dt.bias,24,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+553,blk.24.ssm_norm.weight,24,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+554,blk.24.ssm_out.weight,24,ssm_out,SSM/GDN 输出投影,Q6_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,SSM 输出投影（K-quant 档为主）；NPU 8-bit 无障碍（§5.3）
+555,blk.25.attn_qkv_gate.weight,25,attn_qkv_gate,GDN 融合 QKV+gate,Q5_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,融合 QKV+gate 图级用现有原语表达（qwen4exp.cpp，§5.3）；NPU 融合形状 P2 实测
+556,blk.25.ffn_down_exps.weight,25,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+557,blk.25.ffn_down_shexp.weight,25,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+558,blk.25.ffn_gate_exps.weight,25,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+559,blk.25.ffn_gate_inp.weight,25,router_gate,专家路由门（top-8 选择）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 router GEMV；top-8 选择经 ARGSORT 表达（无专用 TOP_K op）；索引派发 hop 成本 P2/P3 实测
+560,blk.25.ffn_gate_inp_shexp.weight,25,shexp_gate,shared expert sigmoid 门,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 elementwise（sigmoid 门）
+561,blk.25.ffn_gate_shexp.weight,25,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+562,blk.25.ffn_up_exps.weight,25,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+563,blk.25.ffn_up_shexp.weight,25,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+564,blk.25.hc_attn_down_inject.weight,25,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+565,blk.25.hc_attn_norm.weight,25,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+566,blk.25.hc_attn_up.weight,25,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+567,blk.25.hc_ffn_down_inject.weight,25,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+568,blk.25.hc_ffn_norm.weight,25,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+569,blk.25.hc_ffn_up.weight,25,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+570,blk.25.ssm_a,25,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+571,blk.25.ssm_beta_alpha.weight,25,ssm_core,GDN/SSM 递归核（conv/state/gate）,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+572,blk.25.ssm_conv1d.weight,25,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+573,blk.25.ssm_dt.bias,25,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+574,blk.25.ssm_norm.weight,25,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+575,blk.25.ssm_out.weight,25,ssm_out,SSM/GDN 输出投影,Q6_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,SSM 输出投影（K-quant 档为主）；NPU 8-bit 无障碍（§5.3）
+576,blk.26.attn_qkv_gate.weight,26,attn_qkv_gate,GDN 融合 QKV+gate,Q4_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,融合 QKV+gate 图级用现有原语表达（qwen4exp.cpp，§5.3）；NPU 融合形状 P2 实测
+577,blk.26.ffn_down_exps.weight,26,moe_experts,routed experts（MUL_MAT_ID）,IQ3_XXS,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+578,blk.26.ffn_down_shexp.weight,26,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+579,blk.26.ffn_gate_exps.weight,26,moe_experts,routed experts（MUL_MAT_ID）,IQ2_XS,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+580,blk.26.ffn_gate_inp.weight,26,router_gate,专家路由门（top-8 选择）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 router GEMV；top-8 选择经 ARGSORT 表达（无专用 TOP_K op）；索引派发 hop 成本 P2/P3 实测
+581,blk.26.ffn_gate_inp_shexp.weight,26,shexp_gate,shared expert sigmoid 门,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 elementwise（sigmoid 门）
+582,blk.26.ffn_gate_shexp.weight,26,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+583,blk.26.ffn_up_exps.weight,26,moe_experts,routed experts（MUL_MAT_ID）,IQ2_XS,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+584,blk.26.ffn_up_shexp.weight,26,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+585,blk.26.hc_attn_down_inject.weight,26,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+586,blk.26.hc_attn_norm.weight,26,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+587,blk.26.hc_attn_up.weight,26,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+588,blk.26.hc_ffn_down_inject.weight,26,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+589,blk.26.hc_ffn_norm.weight,26,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+590,blk.26.hc_ffn_up.weight,26,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+591,blk.26.ssm_a,26,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+592,blk.26.ssm_beta_alpha.weight,26,ssm_core,GDN/SSM 递归核（conv/state/gate）,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+593,blk.26.ssm_conv1d.weight,26,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+594,blk.26.ssm_dt.bias,26,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+595,blk.26.ssm_norm.weight,26,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+596,blk.26.ssm_out.weight,26,ssm_out,SSM/GDN 输出投影,Q5_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,SSM 输出投影（K-quant 档为主）；NPU 8-bit 无障碍（§5.3）
+597,blk.27.attn_k.weight,27,attn_k,全注意力 K 投影,BF16,fp,GPU,GPU,GPU,GPU,F32 转换上 NPU 候选（成本收益实测）；当前 BF16 留 GPU,BF16 默认不上 NPU（§5.2）；K/V 保 BF16 是常见做法
+598,blk.27.attn_k_norm.weight,27,attn_norm,注意力 Q/K norm,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 RMS_NORM 已注册；任何后端支持
+599,blk.27.attn_output.weight,27,attn_output,全注意力 O 投影,Q4_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,全注意力 O 投影，干路稠密
+600,blk.27.attn_q.weight,27,attn_q,全注意力 Q 投影,IQ4_XS,IQ,GPU,GPU+NPU(verify),NPU,NPU,,全注意力 Q 投影，干路稠密；IQ4_XS：OV NPU 无 IQ 提取→③ Q4_0/Q4_K 视图（OV 原生 dequant 路径，避开①引擎 u4）
+601,blk.27.attn_q_norm.weight,27,attn_norm,注意力 Q/K norm,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 RMS_NORM 已注册；任何后端支持
+602,blk.27.attn_v.weight,27,attn_v,全注意力 V 投影,BF16,fp,GPU,GPU,GPU,GPU,F32 转换上 NPU 候选（成本收益实测）；当前 BF16 留 GPU,BF16 默认不上 NPU（§5.2）；K/V 保 BF16 是常见做法
+603,blk.27.ffn_down_exps.weight,27,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+604,blk.27.ffn_down_shexp.weight,27,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+605,blk.27.ffn_gate_exps.weight,27,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+606,blk.27.ffn_gate_inp.weight,27,router_gate,专家路由门（top-8 选择）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 router GEMV；top-8 选择经 ARGSORT 表达（无专用 TOP_K op）；索引派发 hop 成本 P2/P3 实测
+607,blk.27.ffn_gate_inp_shexp.weight,27,shexp_gate,shared expert sigmoid 门,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 elementwise（sigmoid 门）
+608,blk.27.ffn_gate_shexp.weight,27,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+609,blk.27.ffn_up_exps.weight,27,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+610,blk.27.ffn_up_shexp.weight,27,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+611,blk.27.hc_attn_down_inject.weight,27,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+612,blk.27.hc_attn_norm.weight,27,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+613,blk.27.hc_attn_up.weight,27,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+614,blk.27.hc_ffn_down_inject.weight,27,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+615,blk.27.hc_ffn_norm.weight,27,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+616,blk.27.hc_ffn_up.weight,27,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+617,blk.27.indexer.k_norm.weight,27,qsa_indexer,QSA indexer,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,QSA indexer：top-k/动态行在 NPU 是痛点（§5.3）；q/k_proj 为 BF16；indexer 倾向留 GPU
+618,blk.27.indexer.k_proj.weight,27,qsa_indexer,QSA indexer,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,QSA indexer：top-k/动态行在 NPU 是痛点（§5.3）；q/k_proj 为 BF16；indexer 倾向留 GPU
+619,blk.27.indexer.q_norm.weight,27,qsa_indexer,QSA indexer,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,QSA indexer：top-k/动态行在 NPU 是痛点（§5.3）；q/k_proj 为 BF16；indexer 倾向留 GPU
+620,blk.27.indexer.q_proj.weight,27,qsa_indexer,QSA indexer,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,QSA indexer：top-k/动态行在 NPU 是痛点（§5.3）；q/k_proj 为 BF16；indexer 倾向留 GPU
+621,blk.28.attn_qkv_gate.weight,28,attn_qkv_gate,GDN 融合 QKV+gate,Q5_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,融合 QKV+gate 图级用现有原语表达（qwen4exp.cpp，§5.3）；NPU 融合形状 P2 实测
+622,blk.28.ffn_down_exps.weight,28,moe_experts,routed experts（MUL_MAT_ID）,IQ2_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+623,blk.28.ffn_down_shexp.weight,28,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+624,blk.28.ffn_gate_exps.weight,28,moe_experts,routed experts（MUL_MAT_ID）,IQ2_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+625,blk.28.ffn_gate_inp.weight,28,router_gate,专家路由门（top-8 选择）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 router GEMV；top-8 选择经 ARGSORT 表达（无专用 TOP_K op）；索引派发 hop 成本 P2/P3 实测
+626,blk.28.ffn_gate_inp_shexp.weight,28,shexp_gate,shared expert sigmoid 门,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 elementwise（sigmoid 门）
+627,blk.28.ffn_gate_shexp.weight,28,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+628,blk.28.ffn_up_exps.weight,28,moe_experts,routed experts（MUL_MAT_ID）,IQ2_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+629,blk.28.ffn_up_shexp.weight,28,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+630,blk.28.hc_attn_down_inject.weight,28,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+631,blk.28.hc_attn_norm.weight,28,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+632,blk.28.hc_attn_up.weight,28,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+633,blk.28.hc_ffn_down_inject.weight,28,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+634,blk.28.hc_ffn_norm.weight,28,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+635,blk.28.hc_ffn_up.weight,28,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+636,blk.28.ssm_a,28,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+637,blk.28.ssm_beta_alpha.weight,28,ssm_core,GDN/SSM 递归核（conv/state/gate）,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+638,blk.28.ssm_conv1d.weight,28,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+639,blk.28.ssm_dt.bias,28,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+640,blk.28.ssm_norm.weight,28,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+641,blk.28.ssm_out.weight,28,ssm_out,SSM/GDN 输出投影,IQ4_XS,IQ,GPU,GPU+NPU(verify),NPU,NPU,,SSM 输出投影（K-quant 档为主）；NPU 8-bit 无障碍（§5.3）；IQ4_XS：OV NPU 无 IQ 提取→③ Q4_0/Q4_K 视图（OV 原生 dequant 路径，避开①引擎 u4）
+642,blk.29.attn_qkv_gate.weight,29,attn_qkv_gate,GDN 融合 QKV+gate,IQ4_XS,IQ,GPU,GPU+NPU(verify),NPU,NPU,,融合 QKV+gate 图级用现有原语表达（qwen4exp.cpp，§5.3）；NPU 融合形状 P2 实测；IQ4_XS：OV NPU 无 IQ 提取→③ Q4_0/Q4_K 视图（OV 原生 dequant 路径，避开①引擎 u4）
+643,blk.29.ffn_down_exps.weight,29,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+644,blk.29.ffn_down_shexp.weight,29,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+645,blk.29.ffn_gate_exps.weight,29,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+646,blk.29.ffn_gate_inp.weight,29,router_gate,专家路由门（top-8 选择）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 router GEMV；top-8 选择经 ARGSORT 表达（无专用 TOP_K op）；索引派发 hop 成本 P2/P3 实测
+647,blk.29.ffn_gate_inp_shexp.weight,29,shexp_gate,shared expert sigmoid 门,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 elementwise（sigmoid 门）
+648,blk.29.ffn_gate_shexp.weight,29,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+649,blk.29.ffn_up_exps.weight,29,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+650,blk.29.ffn_up_shexp.weight,29,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+651,blk.29.hc_attn_down_inject.weight,29,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+652,blk.29.hc_attn_norm.weight,29,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+653,blk.29.hc_attn_up.weight,29,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+654,blk.29.hc_ffn_down_inject.weight,29,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+655,blk.29.hc_ffn_norm.weight,29,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+656,blk.29.hc_ffn_up.weight,29,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+657,blk.29.ssm_a,29,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+658,blk.29.ssm_beta_alpha.weight,29,ssm_core,GDN/SSM 递归核（conv/state/gate）,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+659,blk.29.ssm_conv1d.weight,29,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+660,blk.29.ssm_dt.bias,29,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+661,blk.29.ssm_norm.weight,29,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+662,blk.29.ssm_out.weight,29,ssm_out,SSM/GDN 输出投影,Q5_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,SSM 输出投影（K-quant 档为主）；NPU 8-bit 无障碍（§5.3）
+663,blk.30.attn_qkv_gate.weight,30,attn_qkv_gate,GDN 融合 QKV+gate,IQ4_XS,IQ,GPU,GPU+NPU(verify),NPU,NPU,,融合 QKV+gate 图级用现有原语表达（qwen4exp.cpp，§5.3）；NPU 融合形状 P2 实测；IQ4_XS：OV NPU 无 IQ 提取→③ Q4_0/Q4_K 视图（OV 原生 dequant 路径，避开①引擎 u4）
+664,blk.30.ffn_down_exps.weight,30,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+665,blk.30.ffn_down_shexp.weight,30,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+666,blk.30.ffn_gate_exps.weight,30,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+667,blk.30.ffn_gate_inp.weight,30,router_gate,专家路由门（top-8 选择）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 router GEMV；top-8 选择经 ARGSORT 表达（无专用 TOP_K op）；索引派发 hop 成本 P2/P3 实测
+668,blk.30.ffn_gate_inp_shexp.weight,30,shexp_gate,shared expert sigmoid 门,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 elementwise（sigmoid 门）
+669,blk.30.ffn_gate_shexp.weight,30,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+670,blk.30.ffn_up_exps.weight,30,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+671,blk.30.ffn_up_shexp.weight,30,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+672,blk.30.hc_attn_down_inject.weight,30,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+673,blk.30.hc_attn_norm.weight,30,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+674,blk.30.hc_attn_up.weight,30,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+675,blk.30.hc_ffn_down_inject.weight,30,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+676,blk.30.hc_ffn_norm.weight,30,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+677,blk.30.hc_ffn_up.weight,30,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+678,blk.30.ssm_a,30,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+679,blk.30.ssm_beta_alpha.weight,30,ssm_core,GDN/SSM 递归核（conv/state/gate）,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+680,blk.30.ssm_conv1d.weight,30,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+681,blk.30.ssm_dt.bias,30,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+682,blk.30.ssm_norm.weight,30,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+683,blk.30.ssm_out.weight,30,ssm_out,SSM/GDN 输出投影,IQ4_XS,IQ,GPU,GPU+NPU(verify),NPU,NPU,,SSM 输出投影（K-quant 档为主）；NPU 8-bit 无障碍（§5.3）；IQ4_XS：OV NPU 无 IQ 提取→③ Q4_0/Q4_K 视图（OV 原生 dequant 路径，避开①引擎 u4）
+684,blk.31.attn_k.weight,31,attn_k,全注意力 K 投影,BF16,fp,GPU,GPU,GPU,GPU,F32 转换上 NPU 候选（成本收益实测）；当前 BF16 留 GPU,BF16 默认不上 NPU（§5.2）；K/V 保 BF16 是常见做法
+685,blk.31.attn_k_norm.weight,31,attn_norm,注意力 Q/K norm,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 RMS_NORM 已注册；任何后端支持
+686,blk.31.attn_output.weight,31,attn_output,全注意力 O 投影,Q5_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,全注意力 O 投影，干路稠密
+687,blk.31.attn_q.weight,31,attn_q,全注意力 Q 投影,IQ4_XS,IQ,GPU,GPU+NPU(verify),NPU,NPU,,全注意力 Q 投影，干路稠密；IQ4_XS：OV NPU 无 IQ 提取→③ Q4_0/Q4_K 视图（OV 原生 dequant 路径，避开①引擎 u4）
+688,blk.31.attn_q_norm.weight,31,attn_norm,注意力 Q/K norm,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 RMS_NORM 已注册；任何后端支持
+689,blk.31.attn_v.weight,31,attn_v,全注意力 V 投影,BF16,fp,GPU,GPU,GPU,GPU,F32 转换上 NPU 候选（成本收益实测）；当前 BF16 留 GPU,BF16 默认不上 NPU（§5.2）；K/V 保 BF16 是常见做法
+690,blk.31.ffn_down_exps.weight,31,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+691,blk.31.ffn_down_shexp.weight,31,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+692,blk.31.ffn_gate_exps.weight,31,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+693,blk.31.ffn_gate_inp.weight,31,router_gate,专家路由门（top-8 选择）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 router GEMV；top-8 选择经 ARGSORT 表达（无专用 TOP_K op）；索引派发 hop 成本 P2/P3 实测
+694,blk.31.ffn_gate_inp_shexp.weight,31,shexp_gate,shared expert sigmoid 门,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 elementwise（sigmoid 门）
+695,blk.31.ffn_gate_shexp.weight,31,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+696,blk.31.ffn_up_exps.weight,31,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+697,blk.31.ffn_up_shexp.weight,31,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+698,blk.31.hc_attn_down_inject.weight,31,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+699,blk.31.hc_attn_norm.weight,31,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+700,blk.31.hc_attn_up.weight,31,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+701,blk.31.hc_ffn_down_inject.weight,31,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+702,blk.31.hc_ffn_norm.weight,31,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+703,blk.31.hc_ffn_up.weight,31,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+704,blk.31.indexer.k_norm.weight,31,qsa_indexer,QSA indexer,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,QSA indexer：top-k/动态行在 NPU 是痛点（§5.3）；q/k_proj 为 BF16；indexer 倾向留 GPU
+705,blk.31.indexer.k_proj.weight,31,qsa_indexer,QSA indexer,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,QSA indexer：top-k/动态行在 NPU 是痛点（§5.3）；q/k_proj 为 BF16；indexer 倾向留 GPU
+706,blk.31.indexer.q_norm.weight,31,qsa_indexer,QSA indexer,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,QSA indexer：top-k/动态行在 NPU 是痛点（§5.3）；q/k_proj 为 BF16；indexer 倾向留 GPU
+707,blk.31.indexer.q_proj.weight,31,qsa_indexer,QSA indexer,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,QSA indexer：top-k/动态行在 NPU 是痛点（§5.3）；q/k_proj 为 BF16；indexer 倾向留 GPU
+708,blk.32.attn_qkv_gate.weight,32,attn_qkv_gate,GDN 融合 QKV+gate,IQ4_XS,IQ,GPU,GPU+NPU(verify),NPU,NPU,,融合 QKV+gate 图级用现有原语表达（qwen4exp.cpp，§5.3）；NPU 融合形状 P2 实测；IQ4_XS：OV NPU 无 IQ 提取→③ Q4_0/Q4_K 视图（OV 原生 dequant 路径，避开①引擎 u4）
+709,blk.32.ffn_down_exps.weight,32,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+710,blk.32.ffn_down_shexp.weight,32,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+711,blk.32.ffn_gate_exps.weight,32,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+712,blk.32.ffn_gate_inp.weight,32,router_gate,专家路由门（top-8 选择）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 router GEMV；top-8 选择经 ARGSORT 表达（无专用 TOP_K op）；索引派发 hop 成本 P2/P3 实测
+713,blk.32.ffn_gate_inp_shexp.weight,32,shexp_gate,shared expert sigmoid 门,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 elementwise（sigmoid 门）
+714,blk.32.ffn_gate_shexp.weight,32,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+715,blk.32.ffn_up_exps.weight,32,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+716,blk.32.ffn_up_shexp.weight,32,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+717,blk.32.hc_attn_down_inject.weight,32,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+718,blk.32.hc_attn_norm.weight,32,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+719,blk.32.hc_attn_up.weight,32,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+720,blk.32.hc_ffn_down_inject.weight,32,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+721,blk.32.hc_ffn_norm.weight,32,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+722,blk.32.hc_ffn_up.weight,32,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+723,blk.32.ssm_a,32,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+724,blk.32.ssm_beta_alpha.weight,32,ssm_core,GDN/SSM 递归核（conv/state/gate）,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+725,blk.32.ssm_conv1d.weight,32,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+726,blk.32.ssm_dt.bias,32,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+727,blk.32.ssm_norm.weight,32,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+728,blk.32.ssm_out.weight,32,ssm_out,SSM/GDN 输出投影,IQ4_XS,IQ,GPU,GPU+NPU(verify),NPU,NPU,,SSM 输出投影（K-quant 档为主）；NPU 8-bit 无障碍（§5.3）；IQ4_XS：OV NPU 无 IQ 提取→③ Q4_0/Q4_K 视图（OV 原生 dequant 路径，避开①引擎 u4）
+729,blk.33.attn_qkv_gate.weight,33,attn_qkv_gate,GDN 融合 QKV+gate,IQ4_XS,IQ,GPU,GPU+NPU(verify),NPU,NPU,,融合 QKV+gate 图级用现有原语表达（qwen4exp.cpp，§5.3）；NPU 融合形状 P2 实测；IQ4_XS：OV NPU 无 IQ 提取→③ Q4_0/Q4_K 视图（OV 原生 dequant 路径，避开①引擎 u4）
+730,blk.33.ffn_down_exps.weight,33,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+731,blk.33.ffn_down_shexp.weight,33,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+732,blk.33.ffn_gate_exps.weight,33,moe_experts,routed experts（MUL_MAT_ID）,IQ2_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+733,blk.33.ffn_gate_inp.weight,33,router_gate,专家路由门（top-8 选择）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 router GEMV；top-8 选择经 ARGSORT 表达（无专用 TOP_K op）；索引派发 hop 成本 P2/P3 实测
+734,blk.33.ffn_gate_inp_shexp.weight,33,shexp_gate,shared expert sigmoid 门,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 elementwise（sigmoid 门）
+735,blk.33.ffn_gate_shexp.weight,33,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+736,blk.33.ffn_up_exps.weight,33,moe_experts,routed experts（MUL_MAT_ID）,IQ2_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+737,blk.33.ffn_up_shexp.weight,33,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+738,blk.33.hc_attn_down_inject.weight,33,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+739,blk.33.hc_attn_norm.weight,33,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+740,blk.33.hc_attn_up.weight,33,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+741,blk.33.hc_ffn_down_inject.weight,33,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+742,blk.33.hc_ffn_norm.weight,33,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+743,blk.33.hc_ffn_up.weight,33,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+744,blk.33.ssm_a,33,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+745,blk.33.ssm_beta_alpha.weight,33,ssm_core,GDN/SSM 递归核（conv/state/gate）,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+746,blk.33.ssm_conv1d.weight,33,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+747,blk.33.ssm_dt.bias,33,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+748,blk.33.ssm_norm.weight,33,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+749,blk.33.ssm_out.weight,33,ssm_out,SSM/GDN 输出投影,Q5_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,SSM 输出投影（K-quant 档为主）；NPU 8-bit 无障碍（§5.3）
+750,blk.34.attn_qkv_gate.weight,34,attn_qkv_gate,GDN 融合 QKV+gate,IQ4_XS,IQ,GPU,GPU+NPU(verify),NPU,NPU,,融合 QKV+gate 图级用现有原语表达（qwen4exp.cpp，§5.3）；NPU 融合形状 P2 实测；IQ4_XS：OV NPU 无 IQ 提取→③ Q4_0/Q4_K 视图（OV 原生 dequant 路径，避开①引擎 u4）
+751,blk.34.ffn_down_exps.weight,34,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+752,blk.34.ffn_down_shexp.weight,34,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+753,blk.34.ffn_gate_exps.weight,34,moe_experts,routed experts（MUL_MAT_ID）,IQ3_XXS,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+754,blk.34.ffn_gate_inp.weight,34,router_gate,专家路由门（top-8 选择）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 router GEMV；top-8 选择经 ARGSORT 表达（无专用 TOP_K op）；索引派发 hop 成本 P2/P3 实测
+755,blk.34.ffn_gate_inp_shexp.weight,34,shexp_gate,shared expert sigmoid 门,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 elementwise（sigmoid 门）
+756,blk.34.ffn_gate_shexp.weight,34,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+757,blk.34.ffn_up_exps.weight,34,moe_experts,routed experts（MUL_MAT_ID）,IQ3_XXS,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+758,blk.34.ffn_up_shexp.weight,34,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+759,blk.34.hc_attn_down_inject.weight,34,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+760,blk.34.hc_attn_norm.weight,34,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+761,blk.34.hc_attn_up.weight,34,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+762,blk.34.hc_ffn_down_inject.weight,34,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+763,blk.34.hc_ffn_norm.weight,34,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+764,blk.34.hc_ffn_up.weight,34,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+765,blk.34.ssm_a,34,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+766,blk.34.ssm_beta_alpha.weight,34,ssm_core,GDN/SSM 递归核（conv/state/gate）,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+767,blk.34.ssm_conv1d.weight,34,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+768,blk.34.ssm_dt.bias,34,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+769,blk.34.ssm_norm.weight,34,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+770,blk.34.ssm_out.weight,34,ssm_out,SSM/GDN 输出投影,Q4_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,SSM 输出投影（K-quant 档为主）；NPU 8-bit 无障碍（§5.3）
+771,blk.35.attn_k.weight,35,attn_k,全注意力 K 投影,BF16,fp,GPU,GPU,GPU,GPU,F32 转换上 NPU 候选（成本收益实测）；当前 BF16 留 GPU,BF16 默认不上 NPU（§5.2）；K/V 保 BF16 是常见做法
+772,blk.35.attn_k_norm.weight,35,attn_norm,注意力 Q/K norm,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 RMS_NORM 已注册；任何后端支持
+773,blk.35.attn_output.weight,35,attn_output,全注意力 O 投影,Q4_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,全注意力 O 投影，干路稠密
+774,blk.35.attn_q.weight,35,attn_q,全注意力 Q 投影,IQ4_XS,IQ,GPU,GPU+NPU(verify),NPU,NPU,,全注意力 Q 投影，干路稠密；IQ4_XS：OV NPU 无 IQ 提取→③ Q4_0/Q4_K 视图（OV 原生 dequant 路径，避开①引擎 u4）
+775,blk.35.attn_q_norm.weight,35,attn_norm,注意力 Q/K norm,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 RMS_NORM 已注册；任何后端支持
+776,blk.35.attn_v.weight,35,attn_v,全注意力 V 投影,BF16,fp,GPU,GPU,GPU,GPU,F32 转换上 NPU 候选（成本收益实测）；当前 BF16 留 GPU,BF16 默认不上 NPU（§5.2）；K/V 保 BF16 是常见做法
+777,blk.35.ffn_down_exps.weight,35,moe_experts,routed experts（MUL_MAT_ID）,IQ2_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+778,blk.35.ffn_down_shexp.weight,35,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+779,blk.35.ffn_gate_exps.weight,35,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+780,blk.35.ffn_gate_inp.weight,35,router_gate,专家路由门（top-8 选择）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 router GEMV；top-8 选择经 ARGSORT 表达（无专用 TOP_K op）；索引派发 hop 成本 P2/P3 实测
+781,blk.35.ffn_gate_inp_shexp.weight,35,shexp_gate,shared expert sigmoid 门,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 elementwise（sigmoid 门）
+782,blk.35.ffn_gate_shexp.weight,35,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+783,blk.35.ffn_up_exps.weight,35,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+784,blk.35.ffn_up_shexp.weight,35,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+785,blk.35.hc_attn_down_inject.weight,35,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+786,blk.35.hc_attn_norm.weight,35,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+787,blk.35.hc_attn_up.weight,35,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+788,blk.35.hc_ffn_down_inject.weight,35,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+789,blk.35.hc_ffn_norm.weight,35,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+790,blk.35.hc_ffn_up.weight,35,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+791,blk.35.indexer.k_norm.weight,35,qsa_indexer,QSA indexer,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,QSA indexer：top-k/动态行在 NPU 是痛点（§5.3）；q/k_proj 为 BF16；indexer 倾向留 GPU
+792,blk.35.indexer.k_proj.weight,35,qsa_indexer,QSA indexer,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,QSA indexer：top-k/动态行在 NPU 是痛点（§5.3）；q/k_proj 为 BF16；indexer 倾向留 GPU
+793,blk.35.indexer.q_norm.weight,35,qsa_indexer,QSA indexer,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,QSA indexer：top-k/动态行在 NPU 是痛点（§5.3）；q/k_proj 为 BF16；indexer 倾向留 GPU
+794,blk.35.indexer.q_proj.weight,35,qsa_indexer,QSA indexer,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,QSA indexer：top-k/动态行在 NPU 是痛点（§5.3）；q/k_proj 为 BF16；indexer 倾向留 GPU
+795,blk.36.attn_qkv_gate.weight,36,attn_qkv_gate,GDN 融合 QKV+gate,IQ4_XS,IQ,GPU,GPU+NPU(verify),NPU,NPU,,融合 QKV+gate 图级用现有原语表达（qwen4exp.cpp，§5.3）；NPU 融合形状 P2 实测；IQ4_XS：OV NPU 无 IQ 提取→③ Q4_0/Q4_K 视图（OV 原生 dequant 路径，避开①引擎 u4）
+796,blk.36.ffn_down_exps.weight,36,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+797,blk.36.ffn_down_shexp.weight,36,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+798,blk.36.ffn_gate_exps.weight,36,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+799,blk.36.ffn_gate_inp.weight,36,router_gate,专家路由门（top-8 选择）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 router GEMV；top-8 选择经 ARGSORT 表达（无专用 TOP_K op）；索引派发 hop 成本 P2/P3 实测
+800,blk.36.ffn_gate_inp_shexp.weight,36,shexp_gate,shared expert sigmoid 门,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 elementwise（sigmoid 门）
+801,blk.36.ffn_gate_shexp.weight,36,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+802,blk.36.ffn_up_exps.weight,36,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+803,blk.36.ffn_up_shexp.weight,36,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+804,blk.36.hc_attn_down_inject.weight,36,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+805,blk.36.hc_attn_norm.weight,36,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+806,blk.36.hc_attn_up.weight,36,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+807,blk.36.hc_ffn_down_inject.weight,36,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+808,blk.36.hc_ffn_norm.weight,36,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+809,blk.36.hc_ffn_up.weight,36,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+810,blk.36.ssm_a,36,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+811,blk.36.ssm_beta_alpha.weight,36,ssm_core,GDN/SSM 递归核（conv/state/gate）,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+812,blk.36.ssm_conv1d.weight,36,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+813,blk.36.ssm_dt.bias,36,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+814,blk.36.ssm_norm.weight,36,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+815,blk.36.ssm_out.weight,36,ssm_out,SSM/GDN 输出投影,Q6_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,SSM 输出投影（K-quant 档为主）；NPU 8-bit 无障碍（§5.3）
+816,blk.37.attn_qkv_gate.weight,37,attn_qkv_gate,GDN 融合 QKV+gate,IQ4_XS,IQ,GPU,GPU+NPU(verify),NPU,NPU,,融合 QKV+gate 图级用现有原语表达（qwen4exp.cpp，§5.3）；NPU 融合形状 P2 实测；IQ4_XS：OV NPU 无 IQ 提取→③ Q4_0/Q4_K 视图（OV 原生 dequant 路径，避开①引擎 u4）
+817,blk.37.ffn_down_exps.weight,37,moe_experts,routed experts（MUL_MAT_ID）,IQ3_XXS,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+818,blk.37.ffn_down_shexp.weight,37,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+819,blk.37.ffn_gate_exps.weight,37,moe_experts,routed experts（MUL_MAT_ID）,IQ3_XXS,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+820,blk.37.ffn_gate_inp.weight,37,router_gate,专家路由门（top-8 选择）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 router GEMV；top-8 选择经 ARGSORT 表达（无专用 TOP_K op）；索引派发 hop 成本 P2/P3 实测
+821,blk.37.ffn_gate_inp_shexp.weight,37,shexp_gate,shared expert sigmoid 门,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 elementwise（sigmoid 门）
+822,blk.37.ffn_gate_shexp.weight,37,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+823,blk.37.ffn_up_exps.weight,37,moe_experts,routed experts（MUL_MAT_ID）,IQ3_XXS,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+824,blk.37.ffn_up_shexp.weight,37,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+825,blk.37.hc_attn_down_inject.weight,37,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+826,blk.37.hc_attn_norm.weight,37,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+827,blk.37.hc_attn_up.weight,37,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+828,blk.37.hc_ffn_down_inject.weight,37,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+829,blk.37.hc_ffn_norm.weight,37,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+830,blk.37.hc_ffn_up.weight,37,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+831,blk.37.ssm_a,37,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+832,blk.37.ssm_beta_alpha.weight,37,ssm_core,GDN/SSM 递归核（conv/state/gate）,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+833,blk.37.ssm_conv1d.weight,37,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+834,blk.37.ssm_dt.bias,37,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+835,blk.37.ssm_norm.weight,37,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+836,blk.37.ssm_out.weight,37,ssm_out,SSM/GDN 输出投影,Q5_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,SSM 输出投影（K-quant 档为主）；NPU 8-bit 无障碍（§5.3）
+837,blk.38.attn_qkv_gate.weight,38,attn_qkv_gate,GDN 融合 QKV+gate,Q4_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,融合 QKV+gate 图级用现有原语表达（qwen4exp.cpp，§5.3）；NPU 融合形状 P2 实测
+838,blk.38.ffn_down_exps.weight,38,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+839,blk.38.ffn_down_shexp.weight,38,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+840,blk.38.ffn_gate_exps.weight,38,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+841,blk.38.ffn_gate_inp.weight,38,router_gate,专家路由门（top-8 选择）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 router GEMV；top-8 选择经 ARGSORT 表达（无专用 TOP_K op）；索引派发 hop 成本 P2/P3 实测
+842,blk.38.ffn_gate_inp_shexp.weight,38,shexp_gate,shared expert sigmoid 门,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 elementwise（sigmoid 门）
+843,blk.38.ffn_gate_shexp.weight,38,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+844,blk.38.ffn_up_exps.weight,38,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+845,blk.38.ffn_up_shexp.weight,38,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+846,blk.38.hc_attn_down_inject.weight,38,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+847,blk.38.hc_attn_norm.weight,38,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+848,blk.38.hc_attn_up.weight,38,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+849,blk.38.hc_ffn_down_inject.weight,38,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+850,blk.38.hc_ffn_norm.weight,38,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+851,blk.38.hc_ffn_up.weight,38,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+852,blk.38.ssm_a,38,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+853,blk.38.ssm_beta_alpha.weight,38,ssm_core,GDN/SSM 递归核（conv/state/gate）,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+854,blk.38.ssm_conv1d.weight,38,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+855,blk.38.ssm_dt.bias,38,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+856,blk.38.ssm_norm.weight,38,ssm_core,GDN/SSM 递归核（conv/state/gate）,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,GDN 递归核：recurrent state_size=128 / conv 动态形状是 NPU 痛点（§5.3）；SSM_CONV/GATED_DELTA_NET 已注册≠NPU 可用
+857,blk.38.ssm_out.weight,38,ssm_out,SSM/GDN 输出投影,Q4_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,SSM 输出投影（K-quant 档为主）；NPU 8-bit 无障碍（§5.3）
+858,blk.39.attn_k.weight,39,attn_k,全注意力 K 投影,BF16,fp,GPU,GPU,GPU,GPU,F32 转换上 NPU 候选（成本收益实测）；当前 BF16 留 GPU,BF16 默认不上 NPU（§5.2）；K/V 保 BF16 是常见做法
+859,blk.39.attn_k_norm.weight,39,attn_norm,注意力 Q/K norm,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 RMS_NORM 已注册；任何后端支持
+860,blk.39.attn_output.weight,39,attn_output,全注意力 O 投影,Q4_K,K8,GPU,GPU+NPU(verify),NPU,NPU,,全注意力 O 投影，干路稠密
+861,blk.39.attn_q.weight,39,attn_q,全注意力 Q 投影,IQ4_XS,IQ,GPU,GPU+NPU(verify),NPU,NPU,,全注意力 Q 投影，干路稠密；IQ4_XS：OV NPU 无 IQ 提取→③ Q4_0/Q4_K 视图（OV 原生 dequant 路径，避开①引擎 u4）
+862,blk.39.attn_q_norm.weight,39,attn_norm,注意力 Q/K norm,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 RMS_NORM 已注册；任何后端支持
+863,blk.39.attn_v.weight,39,attn_v,全注意力 V 投影,BF16,fp,GPU,GPU,GPU,GPU,F32 转换上 NPU 候选（成本收益实测）；当前 BF16 留 GPU,BF16 默认不上 NPU（§5.2）；K/V 保 BF16 是常见做法
+864,blk.39.ffn_down_exps.weight,39,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+865,blk.39.ffn_down_shexp.weight,39,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+866,blk.39.ffn_gate_exps.weight,39,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+867,blk.39.ffn_gate_inp.weight,39,router_gate,专家路由门（top-8 选择）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 router GEMV；top-8 选择经 ARGSORT 表达（无专用 TOP_K op）；索引派发 hop 成本 P2/P3 实测
+868,blk.39.ffn_gate_inp_shexp.weight,39,shexp_gate,shared expert sigmoid 门,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,fp 档 elementwise（sigmoid 门）
+869,blk.39.ffn_gate_shexp.weight,39,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+870,blk.39.ffn_up_exps.weight,39,moe_experts,routed experts（MUL_MAT_ID）,IQ3_S,IQ,GPU,GPU,GPU,NPU,② 融合 MoE + ③ IQ→Q4 视图；不通过退回 L2（GPU batched GEMM）,MUL_MAT_ID 已注册但 >8 平面和被拒（ggml-openvino.cpp:1436）、MUL_MAT_ID 拒绝（:1607）；top-8 恰在边界；L2=GPU 专家腿 batched GEMM（§6.3），L3=NPU 融合 MoE（MOECompressed）；IQ 档：L3 需③ IQ→Q4_0/Q4_K 视图
+871,blk.39.ffn_up_shexp.weight,39,shared_expert,shared expert,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,shared expert 为稠密干路（§5.3 K-quant 档例）；NPU 8-bit 无障碍
+872,blk.39.hc_attn_down_inject.weight,39,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+873,blk.39.hc_attn_norm.weight,39,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+874,blk.39.hc_attn_up.weight,39,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+875,blk.39.hc_ffn_down_inject.weight,39,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+876,blk.39.hc_ffn_norm.weight,39,hyperconn,hyper-connection（多流残差+低秩）,F32,fp,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+877,blk.39.hc_ffn_up.weight,39,hyperconn,hyper-connection（多流残差+低秩）,Q8_0,K8,GPU,GPU+NPU(verify),NPU,NPU,,hc 多流残差图级已覆盖（§5.3）；>8 平面和 ADD 被拒边界（ggml-openvino.cpp:1436），4 流形状 P2 实测
+878,blk.39.indexer.k_norm.weight,39,qsa_indexer,QSA indexer,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,QSA indexer：top-k/动态行在 NPU 是痛点（§5.3）；q/k_proj 为 BF16；indexer 倾向留 GPU
+879,blk.39.indexer.k_proj.weight,39,qsa_indexer,QSA indexer,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,QSA indexer：top-k/动态行在 NPU 是痛点（§5.3）；q/k_proj 为 BF16；indexer 倾向留 GPU
+880,blk.39.indexer.q_norm.weight,39,qsa_indexer,QSA indexer,F32,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,QSA indexer：top-k/动态行在 NPU 是痛点（§5.3）；q/k_proj 为 BF16；indexer 倾向留 GPU
+881,blk.39.indexer.q_proj.weight,39,qsa_indexer,QSA indexer,BF16,fp,GPU,GPU,GPU,GPU,④ 动态形状攻关候选；当前留 GPU,QSA indexer：top-k/动态行在 NPU 是痛点（§5.3）；q/k_proj 为 BF16；indexer 倾向留 GPU
+882,blk.40.attn_k.weight,40,mtp_block,MTP 块 blk.40,Q4_K,K8,GPU,GPU,GPU,GPU,§5.1 MTP 独立前置门；P4 接受率+成本通过才开启；开启后 NPU draft 候选,blk.40=MTP/nextn 块（§5.1 独立门）；draft 上下文默认随 GPU base
+883,blk.40.attn_k_norm.weight,40,mtp_block,MTP 块 blk.40,F32,fp,GPU,GPU,GPU,GPU,§5.1 MTP 独立前置门；P4 接受率+成本通过才开启；开启后 NPU draft 候选,blk.40=MTP/nextn 块（§5.1 独立门）；draft 上下文默认随 GPU base
+884,blk.40.attn_output.weight,40,mtp_block,MTP 块 blk.40,Q4_K,K8,GPU,GPU,GPU,GPU,§5.1 MTP 独立前置门；P4 接受率+成本通过才开启；开启后 NPU draft 候选,blk.40=MTP/nextn 块（§5.1 独立门）；draft 上下文默认随 GPU base
+885,blk.40.attn_q.weight,40,mtp_block,MTP 块 blk.40,Q4_K,K8,GPU,GPU,GPU,GPU,§5.1 MTP 独立前置门；P4 接受率+成本通过才开启；开启后 NPU draft 候选,blk.40=MTP/nextn 块（§5.1 独立门）；draft 上下文默认随 GPU base
+886,blk.40.attn_q_norm.weight,40,mtp_block,MTP 块 blk.40,F32,fp,GPU,GPU,GPU,GPU,§5.1 MTP 独立前置门；P4 接受率+成本通过才开启；开启后 NPU draft 候选,blk.40=MTP/nextn 块（§5.1 独立门）；draft 上下文默认随 GPU base
+887,blk.40.attn_v.weight,40,mtp_block,MTP 块 blk.40,Q4_K,K8,GPU,GPU,GPU,GPU,§5.1 MTP 独立前置门；P4 接受率+成本通过才开启；开启后 NPU draft 候选,blk.40=MTP/nextn 块（§5.1 独立门）；draft 上下文默认随 GPU base
+888,blk.40.ffn_down_exps.weight,40,mtp_block,MTP 块 blk.40,Q4_K,K8,GPU,GPU,GPU,GPU,§5.1 MTP 独立前置门；P4 接受率+成本通过才开启；开启后 NPU draft 候选,blk.40=MTP/nextn 块（§5.1 独立门）；draft 上下文默认随 GPU base
+889,blk.40.ffn_down_shexp.weight,40,mtp_block,MTP 块 blk.40,Q4_K,K8,GPU,GPU,GPU,GPU,§5.1 MTP 独立前置门；P4 接受率+成本通过才开启；开启后 NPU draft 候选,blk.40=MTP/nextn 块（§5.1 独立门）；draft 上下文默认随 GPU base
+890,blk.40.ffn_gate_exps.weight,40,mtp_block,MTP 块 blk.40,Q4_K,K8,GPU,GPU,GPU,GPU,§5.1 MTP 独立前置门；P4 接受率+成本通过才开启；开启后 NPU draft 候选,blk.40=MTP/nextn 块（§5.1 独立门）；draft 上下文默认随 GPU base
+891,blk.40.ffn_gate_inp.weight,40,mtp_block,MTP 块 blk.40,F32,fp,GPU,GPU,GPU,GPU,§5.1 MTP 独立前置门；P4 接受率+成本通过才开启；开启后 NPU draft 候选,blk.40=MTP/nextn 块（§5.1 独立门）；draft 上下文默认随 GPU base
+892,blk.40.ffn_gate_inp_shexp.weight,40,mtp_block,MTP 块 blk.40,F32,fp,GPU,GPU,GPU,GPU,§5.1 MTP 独立前置门；P4 接受率+成本通过才开启；开启后 NPU draft 候选,blk.40=MTP/nextn 块（§5.1 独立门）；draft 上下文默认随 GPU base
+893,blk.40.ffn_gate_shexp.weight,40,mtp_block,MTP 块 blk.40,Q4_K,K8,GPU,GPU,GPU,GPU,§5.1 MTP 独立前置门；P4 接受率+成本通过才开启；开启后 NPU draft 候选,blk.40=MTP/nextn 块（§5.1 独立门）；draft 上下文默认随 GPU base
+894,blk.40.ffn_up_exps.weight,40,mtp_block,MTP 块 blk.40,Q4_K,K8,GPU,GPU,GPU,GPU,§5.1 MTP 独立前置门；P4 接受率+成本通过才开启；开启后 NPU draft 候选,blk.40=MTP/nextn 块（§5.1 独立门）；draft 上下文默认随 GPU base
+895,blk.40.ffn_up_shexp.weight,40,mtp_block,MTP 块 blk.40,Q4_K,K8,GPU,GPU,GPU,GPU,§5.1 MTP 独立前置门；P4 接受率+成本通过才开启；开启后 NPU draft 候选,blk.40=MTP/nextn 块（§5.1 独立门）；draft 上下文默认随 GPU base
+896,blk.40.hc_attn_down_inject.weight,40,mtp_block,MTP 块 blk.40,Q4_K,K8,GPU,GPU,GPU,GPU,§5.1 MTP 独立前置门；P4 接受率+成本通过才开启；开启后 NPU draft 候选,blk.40=MTP/nextn 块（§5.1 独立门）；draft 上下文默认随 GPU base
+897,blk.40.hc_attn_norm.weight,40,mtp_block,MTP 块 blk.40,F32,fp,GPU,GPU,GPU,GPU,§5.1 MTP 独立前置门；P4 接受率+成本通过才开启；开启后 NPU draft 候选,blk.40=MTP/nextn 块（§5.1 独立门）；draft 上下文默认随 GPU base
+898,blk.40.hc_attn_up.weight,40,mtp_block,MTP 块 blk.40,Q4_K,K8,GPU,GPU,GPU,GPU,§5.1 MTP 独立前置门；P4 接受率+成本通过才开启；开启后 NPU draft 候选,blk.40=MTP/nextn 块（§5.1 独立门）；draft 上下文默认随 GPU base
+899,blk.40.hc_ffn_down_inject.weight,40,mtp_block,MTP 块 blk.40,Q4_K,K8,GPU,GPU,GPU,GPU,§5.1 MTP 独立前置门；P4 接受率+成本通过才开启；开启后 NPU draft 候选,blk.40=MTP/nextn 块（§5.1 独立门）；draft 上下文默认随 GPU base
+900,blk.40.hc_ffn_norm.weight,40,mtp_block,MTP 块 blk.40,F32,fp,GPU,GPU,GPU,GPU,§5.1 MTP 独立前置门；P4 接受率+成本通过才开启；开启后 NPU draft 候选,blk.40=MTP/nextn 块（§5.1 独立门）；draft 上下文默认随 GPU base
+901,blk.40.hc_ffn_up.weight,40,mtp_block,MTP 块 blk.40,Q4_K,K8,GPU,GPU,GPU,GPU,§5.1 MTP 独立前置门；P4 接受率+成本通过才开启；开启后 NPU draft 候选,blk.40=MTP/nextn 块（§5.1 独立门）；draft 上下文默认随 GPU base
+902,blk.40.indexer.k_norm.weight,40,mtp_block,MTP 块 blk.40,F32,fp,GPU,GPU,GPU,GPU,§5.1 MTP 独立前置门；P4 接受率+成本通过才开启；开启后 NPU draft 候选,blk.40=MTP/nextn 块（§5.1 独立门）；draft 上下文默认随 GPU base
+903,blk.40.indexer.k_proj.weight,40,mtp_block,MTP 块 blk.40,BF16,fp,GPU,GPU,GPU,GPU,§5.1 MTP 独立前置门；P4 接受率+成本通过才开启；开启后 NPU draft 候选,blk.40=MTP/nextn 块（§5.1 独立门）；draft 上下文默认随 GPU base
+904,blk.40.indexer.q_norm.weight,40,mtp_block,MTP 块 blk.40,F32,fp,GPU,GPU,GPU,GPU,§5.1 MTP 独立前置门；P4 接受率+成本通过才开启；开启后 NPU draft 候选,blk.40=MTP/nextn 块（§5.1 独立门）；draft 上下文默认随 GPU base
+905,blk.40.indexer.q_proj.weight,40,mtp_block,MTP 块 blk.40,BF16,fp,GPU,GPU,GPU,GPU,§5.1 MTP 独立前置门；P4 接受率+成本通过才开启；开启后 NPU draft 候选,blk.40=MTP/nextn 块（§5.1 独立门）；draft 上下文默认随 GPU base
+906,blk.40.nextn.eh_proj.weight,40,mtp_head,MTP head（nextn）,Q4_K,K8,GPU,GPU,GPU,GPU,§5.1 MTP 独立前置门；P4 接受率+成本通过才开启；开启后 NPU draft 候选,nextn head（eh_proj/hc_head/norms）；draft 专属，独立门（§5.1）
+907,blk.40.nextn.enorm.weight,40,mtp_head,MTP head（nextn）,F32,fp,GPU,GPU,GPU,GPU,§5.1 MTP 独立前置门；P4 接受率+成本通过才开启；开启后 NPU draft 候选,nextn head（eh_proj/hc_head/norms）；draft 专属，独立门（§5.1）
+908,blk.40.nextn.hc_head_down.weight,40,mtp_head,MTP head（nextn）,Q4_K,K8,GPU,GPU,GPU,GPU,§5.1 MTP 独立前置门；P4 接受率+成本通过才开启；开启后 NPU draft 候选,nextn head（eh_proj/hc_head/norms）；draft 专属，独立门（§5.1）
+909,blk.40.nextn.hc_head_norm.weight,40,mtp_head,MTP head（nextn）,F32,fp,GPU,GPU,GPU,GPU,§5.1 MTP 独立前置门；P4 接受率+成本通过才开启；开启后 NPU draft 候选,nextn head（eh_proj/hc_head/norms）；draft 专属，独立门（§5.1）
+910,blk.40.nextn.hc_head_up.weight,40,mtp_head,MTP head（nextn）,Q4_K,K8,GPU,GPU,GPU,GPU,§5.1 MTP 独立前置门；P4 接受率+成本通过才开启；开启后 NPU draft 候选,nextn head（eh_proj/hc_head/norms）；draft 专属，独立门（§5.1）
+911,blk.40.nextn.hnorm.weight,40,mtp_head,MTP head（nextn）,F32,fp,GPU,GPU,GPU,GPU,§5.1 MTP 独立前置门；P4 接受率+成本通过才开启；开启后 NPU draft 候选,nextn head（eh_proj/hc_head/norms）；draft 专属，独立门（§5.1）

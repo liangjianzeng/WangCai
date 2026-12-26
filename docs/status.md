@@ -3,7 +3,8 @@
 按时间点记录、来自实测、可被证伪。每一条论断都附上能证实或推翻它的命令。
 
 **基线：** llama.cpp `abb76ab380c7f3f731e365a859fb4cc64e939bb8` + [patches/](../patches/README.md)
-**运行时：** OpenVINO 2026.4.1 · **机器：** Intel Core Ultra 9 275HX、Intel AI Boost (NPU 3720)、32 GB
+**运行时：** OpenVINO 2026.5.1（2026-12-25/26 自 2026.4.1 升级；12-26 四目标构建+设备枚举验证通过，NPU 复测待做；下述数字均为 2026.4.1 所测）·
+**机器：** Intel Core Ultra 9 275HX、Intel AI Boost (NPU 3720)、32 GB
 **在研模型：** LFM3-1.7B `Q4_K_M`，1049 MB，24 层
 （13 门控短卷积 + 5 滑动窗口@256 + 6 全局注意力）
 

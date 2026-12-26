@@ -1,0 +1,160 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="1640" viewBox="0 0 1000 1640" font-family="'Microsoft YaHei','PingFang SC','Noto Sans CJK SC',sans-serif">
+  <defs>
+    <linearGradient id="hdr" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#16324f"/>
+      <stop offset="1" stop-color="#2c5f8a"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="0" y="0" width="1000" height="1640" fill="#f4f7fb"/>
+
+  <!-- ===================== HEADER ===================== -->
+  <rect x="0" y="0" width="1000" height="104" fill="url(#hdr)"/>
+  <text x="500" y="44" text-anchor="middle" fill="#ffffff" font-size="27" font-weight="700">WangCai 2.0 · 详述图 4/4 — 阶梯放行门与验收</text>
+  <text x="500" y="78" text-anchor="middle" fill="#cfe3f5" font-size="16">概述图 §③ 兑现阶梯的详述版 · L0–L3 × P0–P4 门矩阵 / 硬件对档 / 验收三件套 / 发布判定 · 口径与概述图一致</text>
+  <text x="500" y="97" text-anchor="middle" fill="#a5c8e4" font-size="11.5">仓库：github.com/liangjianzeng/WangCai · WangCai 2.0＝Intel Ultra（32GB UMA）NPU+iGPU 融合推理 · 目标 Qwen4-35B-A3B GSQ-RCO IQ3_XXS</text>
+
+  <!-- ===================== SECTION 1: gate matrix ===================== -->
+  <text x="30" y="146" fill="#16324f" font-size="22" font-weight="700">① L0–L3 × P0–P4 门矩阵 — 每级用靶机实测换（§2.1.2 / §8）</text>
+  <rect x="30" y="158" width="360" height="4" fill="#0e7490"/>
+
+  <g>
+    <rect x="30" y="176" width="940" height="34" rx="6" fill="#16324f"/>
+    <text x="115" y="199" text-anchor="middle" fill="#fff" font-size="13" font-weight="700">阶梯</text>
+    <text x="390" y="199" text-anchor="middle" fill="#fff" font-size="13" font-weight="700">放行门（P 级 · 靶机实测）</text>
+    <text x="775" y="199" text-anchor="middle" fill="#fff" font-size="13" font-weight="700">Stop 条件与回退</text>
+
+    <!-- L0 -->
+    <rect x="30" y="210" width="170" height="76" fill="#64748b"/>
+    <rect x="200" y="210" width="380" height="76" fill="#ffffff" stroke="#cbd5e1"/>
+    <rect x="580" y="210" width="390" height="76" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="115" y="238" text-anchor="middle" fill="#fff" font-size="13" font-weight="700">L0 · GPU-only</text>
+    <text x="115" y="258" text-anchor="middle" fill="#e2e8f0" font-size="10.5">既有基线 · 地板</text>
+    <text x="115" y="274" text-anchor="middle" fill="#e2e8f0" font-size="10.5">永远保底</text>
+    <text x="214" y="232" fill="#374151" font-size="11">P0 文件/硬件 admission：固定 ModelScope 文件列表与哈希/字节数</text>
+    <text x="214" y="250" fill="#374151" font-size="11">逐档真机枚举 · 输出张量类型 / blk.40 / n-gram 结构</text>
+    <text x="214" y="268" fill="#374151" font-size="11">P1 Vulkan base 参照复核：CPU/HF ref · temp=0 · NODEDUMP</text>
+    <text x="594" y="232" fill="#7f1d1d" font-size="11">文件无法被 GPU base 读取，或任一档 NPU/iGPU 枚举异常 → Stop</text>
+    <text x="594" y="250" fill="#7f1d1d" font-size="11">参照乱码 / NaN / 设备 lost / 不连贯 → 先修参照，</text>
+    <text x="594" y="268" fill="#7f1d1d" font-size="11">不把问题归因到混合 U</text>
+
+    <!-- L1 -->
+    <rect x="30" y="286" width="170" height="76" fill="#0f766e"/>
+    <rect x="200" y="286" width="380" height="76" fill="#f8fafc" stroke="#cbd5e1"/>
+    <rect x="580" y="286" width="390" height="76" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="115" y="314" text-anchor="middle" fill="#fff" font-size="13" font-weight="700">L1 · GPU base</text>
+    <text x="115" y="334" text-anchor="middle" fill="#ccfbf1" font-size="10.5">＋ NPU verify trunk</text>
+    <text x="115" y="350" text-anchor="middle" fill="#ccfbf1" font-size="10.5">仅 verify 稠密干</text>
+    <text x="214" y="308" fill="#374151" font-size="11">P2 NPU verify 可移植性：最小图 M=2/M=4 · 逐 op 覆盖</text>
+    <text x="214" y="326" fill="#374151" font-size="11">静态形状 · n_seq · KV/state 共享 · 跨设备成本</text>
+    <text x="214" y="344" fill="#374151" font-size="11">unsupported op 清单照录 · 不静默 fallback</text>
+    <text x="594" y="308" fill="#7f1d1d" font-size="11">任何数值错 · 状态错 · hop 成本超预算 · OOM</text>
+    <text x="594" y="326" fill="#7f1d1d" font-size="11">→ 整条 NPU verify 关闭（退回 L0）</text>
+
+    <!-- L2 -->
+    <rect x="30" y="362" width="170" height="76" fill="#0d9488"/>
+    <rect x="200" y="362" width="380" height="76" fill="#ffffff" stroke="#cbd5e1"/>
+    <rect x="580" y="362" width="390" height="76" fill="#ffffff" stroke="#cbd5e1"/>
+    <text x="115" y="390" text-anchor="middle" fill="#fff" font-size="13" font-weight="700">L2 · NPU trunk base</text>
+    <text x="115" y="410" text-anchor="middle" fill="#ccfbf1" font-size="10.5">＋ GPU experts</text>
+    <text x="115" y="426" text-anchor="middle" fill="#ccfbf1" font-size="10.5">hop 成本过预算</text>
+    <text x="214" y="384" fill="#374151" font-size="11">P3 端到端 split-verify：同机同模型同条件 A/B</text>
+    <text x="214" y="402" fill="#374151" font-size="11">GPU base vs GPU base＋NPU verify · 预注册门线</text>
+    <text x="214" y="420" fill="#374151" font-size="11">记录有效 t/s · accept rate · hop/KV 成本 · 内存</text>
+    <text x="594" y="384" fill="#7f1d1d" font-size="11">S&lt;1 · 质量下降 · 接受率过低 · 页缓存抖动</text>
+    <text x="594" y="402" fill="#7f1d1d" font-size="11">→ 退回 GPU base（L1）</text>
+
+    <!-- L3 -->
+    <rect x="30" y="438" width="170" height="76" fill="#0e7490"/>
+    <rect x="200" y="438" width="380" height="76" fill="#f8fafc" stroke="#cbd5e1"/>
+    <rect x="580" y="438" width="390" height="76" fill="#f8fafc" stroke="#cbd5e1"/>
+    <text x="115" y="466" text-anchor="middle" fill="#fff" font-size="13" font-weight="700">L3 · 融合 MoE</text>
+    <text x="115" y="486" text-anchor="middle" fill="#cffafe" font-size="10.5">（瞄准 · 最优）</text>
+    <text x="115" y="502" text-anchor="middle" fill="#cffafe" font-size="10.5">NPUW lower MOECompressed</text>
+    <text x="214" y="460" fill="#374151" font-size="11">P4：verify 桶化与专家腿同时通过 · hop/KV 成本过关</text>
+    <text x="214" y="478" fill="#374151" font-size="11">OV 2026.5.1 NPUW 可 lower MOECompressed · 数值对拍过</text>
+    <text x="214" y="496" fill="#374151" font-size="11">按实际 draft 行数选 verify bucket · M=1 不默认开启</text>
+    <text x="594" y="460" fill="#7f1d1d" font-size="11">任一不过 → 退回 L2；专家档 120</text>
+    <text x="594" y="478" fill="#7f1d1d" font-size="11">需 ②融合 MoE＋③IQ→Q4 视图通过（§2.1.2）</text>
+  </g>
+
+  <rect x="30" y="530" width="940" height="48" rx="8" fill="#ecfeff" stroke="#0e7490" stroke-width="2"/>
+  <text x="50" y="550" fill="#0e7490" font-size="13" font-weight="700">回退路径</text>
+  <text x="50" y="568" fill="#155e75" font-size="11.5">任一 P 级 Stop → 退回上一级（L3→L2→L1→L0）· GPU-only 是最终地板而非唯一落点（§8 前言）。</text>
+
+  <!-- ===================== SECTION 2: hardware isomorphism ===================== -->
+  <text x="30" y="618" fill="#16324f" font-size="22" font-weight="700">② 硬件区间 ↔ 阶梯同构 — 228V 只是下限，瞄准 288V / 388H（§2.1.2 P0 第一项）</text>
+  <rect x="30" y="630" width="360" height="4" fill="#0e7490"/>
+
+  <g>
+    <rect x="30" y="638" width="455" height="150" rx="10" fill="#f8fafc" stroke="#64748b" stroke-width="2"/>
+    <text x="50" y="666" fill="#334155" font-size="15" font-weight="700">下限靶机 · Ultra 5 228V</text>
+    <text x="50" y="692" fill="#374151" font-size="12">L0 地板靶机 · Series 2 低配 SKU</text>
+    <text x="50" y="714" fill="#374151" font-size="12">"系列 48 TOPS" ≠ "这颗 228V 满血"</text>
+    <text x="50" y="736" fill="#374151" font-size="12">268V ≠ 228V · 配置须真机枚举确认</text>
+
+    <rect x="515" y="638" width="455" height="150" rx="10" fill="#ecfeff" stroke="#0e7490" stroke-width="2"/>
+    <text x="535" y="666" fill="#0e7490" font-size="15" font-weight="700">瞄准点 · 288V（LL 旗舰）/ 388H（PTL 旗舰）</text>
+    <text x="535" y="692" fill="#374151" font-size="12">L3 瞄准 · 满配 NPU+iGPU</text>
+    <text x="535" y="714" fill="#374151" font-size="12">NPU 4 ≠ NPU 5 · Arc 140V ≠ Arc B390</text>
+    <text x="535" y="736" fill="#374151" font-size="12">388H ≠ 288V · 跨代不套数字</text>
+  </g>
+
+  <rect x="30" y="806" width="940" height="104" rx="8" fill="#f0fdf4" stroke="#15803d" stroke-width="2"/>
+  <text x="50" y="832" fill="#166534" font-size="13.5" font-weight="700">P0 逐档靶机枚举清单（admission 第一项 · 每档输出）：</text>
+  <text x="50" y="856" fill="#374151" font-size="11.5">NPU 枚举名/代码与 TOPS · iGPU Xe 架构/核数（LL 8×Xe2 / PTL 12×Xe3）· 驱动 · OpenVINO/Vulkan 版本</text>
+  <text x="50" y="878" fill="#374151" font-size="11.5">UMA 内存 · 整机形态（桌面 / mini-PC / AIO）· 不外推其他平台的性能数字或 hop 成本（§2.1.1）</text>
+  <text x="50" y="900" fill="#374151" font-size="11.5">228V L0 地板冒烟＝首动作（§8 P0）· 内存预算 go/no-go：预测峰值＋2GB 留白 ≤ 32GB（§7.4）</text>
+
+  <!-- ===================== SECTION 3: acceptance ===================== -->
+  <text x="30" y="960" fill="#16324f" font-size="22" font-weight="700">③ 验收三件套 — 被测侧与参照侧不能同错（§9）</text>
+  <rect x="30" y="972" width="360" height="4" fill="#0e7490"/>
+
+  <g font-size="11.5">
+    <rect x="30" y="990" width="300" height="150" rx="10" fill="#eff6ff" stroke="#2b6cb0" stroke-width="2"/>
+    <text x="50" y="1018" fill="#1e40af" font-size="14" font-weight="700">① 真实形状 NODEDUMP</text>
+    <text x="50" y="1044" fill="#374151">覆盖真 prefill/decode/verify 形状</text>
+    <text x="50" y="1066" fill="#374151">不只用 CPU 小形状</text>
+    <text x="50" y="1088" fill="#374151">记录 PP/TG · TTFT · KV 格式</text>
+    <text x="50" y="1110" fill="#374151">内存峰值</text>
+
+    <rect x="350" y="990" width="300" height="150" rx="10" fill="#f5f3ff" stroke="#6b46c1" stroke-width="2"/>
+    <text x="370" y="1018" fill="#4c1d95" font-size="14" font-weight="700">② 内容人工读</text>
+    <text x="370" y="1044" fill="#374151">同句输出的人工观感检查</text>
+    <text x="370" y="1066" fill="#374151">不只看 tok/s</text>
+    <text x="370" y="1088" fill="#374151">不只用 tok-md5 判卷</text>
+
+    <rect x="670" y="990" width="300" height="150" rx="10" fill="#f0fdf4" stroke="#15803d" stroke-width="2"/>
+    <text x="690" y="1018" fill="#166534" font-size="14" font-weight="700">③ 独立参照</text>
+    <text x="690" y="1044" fill="#374151">CPU 金标 / HF 全前向 / host 三方</text>
+    <text x="690" y="1066" fill="#374151">被测侧与参照侧</text>
+    <text x="690" y="1088" fill="#374151">不能同错</text>
+  </g>
+
+  <text x="30" y="1170" fill="#475569" font-size="12">止损（§9）：NPU 编译/执行/数值任何一环失败 → 关 NPU verify · hop 或 KV/state 成本超预算 → 关 · S&lt;1 或质量不达标 → 退 GPU base · OOM → 降 chunk/pool/ctx。</text>
+
+  <!-- ===================== SECTION 4: release verdict ===================== -->
+  <text x="30" y="1220" fill="#16324f" font-size="22" font-weight="700">④ 发布判定与证据纪律 — "可落地"六条件（§10 / §13 / §12）</text>
+  <rect x="30" y="1232" width="360" height="4" fill="#0e7490"/>
+
+  <rect x="30" y="1250" width="940" height="176" rx="10" fill="#ffffff" stroke="#0e7490" stroke-width="2"/>
+  <text x="50" y="1276" fill="#0e7490" font-size="14" font-weight="700">只有同时满足以下六条才称"可落地"（§10）：</text>
+  <g font-size="12" fill="#374151">
+    <text x="50" y="1300">✓ 1. 精确 IQ3_XXS GGUF 和运行环境已固定</text>
+    <text x="50" y="1322">✓ 2. GPU base 先跑通并有独立参照</text>
+    <text x="50" y="1344">✓ 3. NPU verify 通过 op/shape/数值/状态/KV 成本门</text>
+    <text x="50" y="1366">✓ 4. 没有完整模型的第二份权重；内存峰值有实测记录且过 §7.4 go/no-go</text>
+    <text x="50" y="1388">✓ 5. 端到端性能和 accept 是同机实测，不是跨设备数字</text>
+    <text x="50" y="1410">✓ 6. 任一门失败时有明确的 GPU-only 回退</text>
+  </g>
+
+  <rect x="30" y="1446" width="940" height="96" rx="8" fill="#fff7ed" stroke="#ea580c"/>
+  <text x="50" y="1470" fill="#9a3412" font-size="13" font-weight="700">证据纪律（2026-12-26 · §13 / §12）：</text>
+  <text x="50" y="1492" fill="#7c2d12" font-size="11">era 数字（NPU 779/432/22.6）＝2026.4.1 host 3720 旧代 · 不迁移；OV 2026.5.1 已装（2026.4.1 备份）· 引擎 pin abb76ab</text>
+  <text x="50" y="1514" fill="#7c2d12" font-size="11">P3 门线预注册 · 不沿用其他平台数字；P0 前输入：文件列表已钉（§15）· golden combo 已钉（§16.4）· ctx=32K/slot=1 已钉（§12）· blk.40/MTP 可抽取性（P0 门）</text>
+
+  <!-- footer -->
+  <rect x="0" y="1570" width="1000" height="70" fill="#16324f"/>
+  <text x="500" y="1600" text-anchor="middle" fill="#cfe3f5" font-size="14">WangCai 2.0 · 详述图 4/4 阶梯放行门与验收 · 概述图 §③ 兑现阶梯详述 · 口径与概述图一致</text>
+  <text x="500" y="1624" text-anchor="middle" fill="#7ea8cc" font-size="12">详述图族（同目录）：1 两极证据 · 2 逐张量后端覆盖 · 3 双上下文数据流与内存 · 4 阶梯放行门与验收</text>
+</svg>

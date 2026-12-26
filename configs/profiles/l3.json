@@ -1,0 +1,21 @@
+{
+  "chunk": "auto",
+  "combo_template": "OV2026.5.1xabb76abxdrv@combo@WinBuild",
+  "ctx": 32768,
+  "devices": {
+    "base": "npu",
+    "cpu": "accounting",
+    "experts": "npu",
+    "verify": "npu"
+  },
+  "explicit_downgrade_visible": true,
+  "fused_moe": true,
+  "gpu_only_floor": false,
+  "ladder": "L3",
+  "moe_pool": "limited",
+  "mtp_draft": "auto",
+  "note": "NPU trunk + 融合 MoE 目标（②③④全过门；不通过退回 L2，§8）",
+  "npu_verify": true,
+  "slot": 1,
+  "users": 1
+}
