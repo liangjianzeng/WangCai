@@ -194,6 +194,22 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
   净亏→参照臂"＋P0→P1→P2→P3→触发式五段排期＋三项人类门）；P3 接受率矩阵重定为
   dflash2 对话/代码/检索复述全矩阵为主。
 
+### 228V 到位 —— 施工台账建立＋P0 枚举 OS 面收口（2026-12-26）：
+- **`docs/台账_228V靶机施工_2026-12-26.md`（新）**：靶机侧施工总登记——A 区已收口七项（资产
+  到机/基线/draft 三源终裁/DFlash2 自转/生产配置/启动件/坑谱）＋B 区十四项队列（P0 补全→P1
+  参照→P2 拱心石→P3 端到端→触发式，各带退出判据与依赖）＋C 区人类门 H1–H6＋D 区滚动登记簿。
+- **P0 枚举 OS 面收口（B1）**：`docs/证据_P0枚举记录模板_2026-12-26.md` 228V 列填齐 OS 可达列——
+  LECOO MINI PRO-ILL／Ultra 5 228V 8C/8T／Win 26300；**NPU `Intel(R) AI Boost`（PNPClass=
+  ComputeAccelerator，PCI `VEN_8086&DEV_643E`）驱动 32.0.100.4297＝第三谱系**（≠defect 产线栈
+  4512、≠3720 的 4778）；iGPU Arc 130V `VEN_8086&DEV_64A0` 驱动 32.0.101.6987；Vulkan0
+  `24630/22723 MiB` 原文入档；Vulkan 基线臂 golden combo 指纹名（b13718×6987×26300）登记。
+  **枚举纪律新例×2**：LNL NPU PnP 全名不含 "NPU" 子串（'NPU'/'Intel(R) NPU' 双过滤落空，须用
+  ComputeAccelerator 类或 PCI DEV_643E 锚定）；GameViewer 虚拟显示登记排除项防误抢。OV 列
+  （OV 枚举名/版本/OV `--list-devices` 行/全谱指纹）统一阻塞于 B2（靶机 OV SDK/cmake/cl/ninja/
+  VS BuildTools 全缺——装机清单入人类门 **H6** 待拍板）。
+- **B2a 开工**：`tools/bootstrap.ps1` 执行（src/llama 钉住克隆 abb76ab＋overlay 落位）。
+  交接书 §2 资产表补 **DFlash2 draft 自转产物行**（431,112,480 B／`5abc2da5…`＋源件哈希）。
+
 ### 调研 —— OV 2026.5/Day-0 能力集与 WangCai 2.0 共性（2026-12-26，用户规格）：
 - **`docs/调研_OV2026.5_Day0能力_与WangCai2.0共性_2026-12-26.md`**（新增）：用户规格外部
   能力集逐条核实（9 行判定表）。关键数字：**40.4 GB＝Day-0 IR 仓 revision 直和**
