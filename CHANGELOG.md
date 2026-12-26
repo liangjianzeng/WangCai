@@ -310,6 +310,20 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
   `build.ps1 -Target llama-cli,llama-completion,llama-bench,llama-server,llama-tokenize,llama-perplexity`
   （`-Target` 原生支持，非工具改动）。
 
+### 228V 到位 —— B3 server 支路官方件 smoke 全绿（三 bug 当场逮杀，2026-12-26 深夜⑦）：
+- **smoke 定位**：官方 build＋CPU＋target 模型，**非 blessed/非 NPU/非证据**（与 OV 预检同纪律），
+  只验 runner 自身管道（bat 包装→health 轮询→POST /completion→停服）。结果全绿：真 completion 往返、
+  六产物齐（含 alloc.csv 增量落盘）。
+- **三 bug（全是 B2b 后现场炸弹）当场杀**：①**`--spec-type draft-ngram` 不存在**——值域对官方 help
+  实核＝`none,draft-simple,draft-eagle3,draft-mtp,draft-dflash,draft-dspark,draft-dflash2,
+  draft-lilicorr,ngram-simp…`⇒P-1/P-8 改用 **`ngram-mod`＋`--spec-ngram-mod-n-max M`＋
+  `--spec-ngram-mod-n-min 1`**（n-min=1 让短探针 prompt 也能起 draft——探 verify 图形态非接受率）；
+  ②**`-dev CPU` 直接被拒**（`invalid device: CPU`——CPU 是隐式后端，注册表只有加速器；blessed 树
+  的 `OPENVINO*` 亦须运行时解析）⇒dev 解析为空时**整对省略 `-dev`**；③**poller 被 Stop-Process
+  硬杀丢整张 CSV**（缓冲未刷）⇒逐样本 `flush`＋runner 缺 `PEAK` 行时从样本自算最大值。
+  health 就绪预算 240s→**600s**（15.5 GB IQ3 载入实测超 4 min）。
+- **勘误联动**：深夜⑤ wave 中 `draft-ngram` 措辞作废（历史不抹，以本 wave 为准）；台账 B3 行同步。
+
 ### 调研 —— OV 2026.5/Day-0 能力集与 WangCai 2.0 共性（2026-12-26，用户规格）：
 - **`docs/调研_OV2026.5_Day0能力_与WangCai2.0共性_2026-12-26.md`**（新增）：用户规格外部
   能力集逐条核实（9 行判定表）。关键数字：**40.4 GB＝Day-0 IR 仓 revision 直和**
