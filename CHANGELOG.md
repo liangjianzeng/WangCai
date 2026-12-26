@@ -210,6 +210,25 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
 - **B2a 开工**：`tools/bootstrap.ps1` 执行（src/llama 钉住克隆 abb76ab＋overlay 落位）。
   交接书 §2 资产表补 **DFlash2 draft 自转产物行**（431,112,480 B／`5abc2da5…`＋源件哈希）。
 
+### 228V 到位 —— 靶机构建环境拆解（B2b 大拆＋B2a 通道普查，2026-12-26 夜）：
+- **OV 2026.5.1 build 23908 SDK 官方到机**：Intel 官方 CDN `storage.openvinotoolkit.org`
+  （228V 直连 1.47 MB/s；目录页为 S3-browser 壳，真名从 `filetree.json` 检索）拉
+  `openvino_toolkit_windows_2026.5.1.23908.ab249a03430_x86_64.zip`（239,286,462 B，**官方 .sha256
+  全对 `4a54ac06…`**）→ 组装 `repo\ov\openvino` 814 MB：官方 VS 风格 runtime 树整体
+  （`OpenVINOConfig.cmake` 按 `cmake/../../` 解析前缀，dll 实位在 `bin/intel64/Release` 非 lib）＋
+  junction `libs→bin/intel64/Release`＋tbb Release 三件补入，满足 verify_overlay L37/L43 约定；
+  NPU 插件＋npu_compiler＋hetero/auto 共 21 dll 复核在位。
+- **CMake 4.5.1＋Ninja 1.13.2 免安装到机**（tuna PyPI 官方 wheel，装 `llamacpp-src\.venv\Scripts`，
+  `--version` 实测可跑；configure.ps1 CMake-4 兜底已备）。**H6 人类门缩围＝仅剩 VS BuildTools**
+  （aka.ms 200 可达，~2–3GB 装机级）。
+- **B2a 通道普查（六死一生）＋硬依赖警示**：GitHub **sha-want 被拒**（`upload-pack: not our ref`
+  ⇒ 必须 ref-based fetch，SHA 直取不可行）；163.7 MB `tmp_pack_` 残骸实锤 **SSH 数据面可传输**
+  （此前"0B 卡死"实为僵尸 git/ssh 进程占坑——21:36 遗留进程锁定 tmp_pack，`rd /s /q` 均拒，
+  Stop-Process 清桩后通路恢复）。gitclone/kkgithub/gh-proxy/gitee 四镜像死、dgx 双通道死、
+  codeload 有货无对象（**verify_overlay L31 `git worktree add` 要真实对象，tarball 洗 SHA 禁用**）、
+  geekpro 可达无凭据（后备待用户提供）。证据 `docs/证据_靶机构建环境_2026-12-26.md`
+  （来源链＋哈希＋组装布局＋复跑命令＋通道表）。
+
 ### 调研 —— OV 2026.5/Day-0 能力集与 WangCai 2.0 共性（2026-12-26，用户规格）：
 - **`docs/调研_OV2026.5_Day0能力_与WangCai2.0共性_2026-12-26.md`**（新增）：用户规格外部
   能力集逐条核实（9 行判定表）。关键数字：**40.4 GB＝Day-0 IR 仓 revision 直和**
