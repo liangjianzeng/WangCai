@@ -330,6 +330,13 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
   blob-offset Const⇒**诚实 `MANUAL_REVIEW`**（权重外挂 .data 不猜值）；P-10 SDPA 存在性判读同验。
   `ir_check.py` 至此具备 B3 现场判读资格（合成件 `D:\MyLLM\bench\irtest2\` 可复跑）。
 
+### 228V 到位 —— B3 执行器双支路预演闭环（2026-12-27 凌晨）：
+- **cli 支路 smoke 全绿**（官方 b13718＋真靶模型：banner/载入/生成/exit=0/err 空/alloc 11KB 落盘/
+  指纹含 `b13718-5595b906d`）——与 server 支路（深夜⑦）合璧，**19 条 run 变体的两条执行路径均实战验过**，
+  B3＝即插即用（`-Smoke -SmokeOnly cli|server|both` 可复跑）。
+- **坑谱新例**：dflash2 draft GGUF 是**无头模型**，`-m` 独立载入必 `failed to create_context`——
+  smoke/探针脚本禁拿 draft 当独立模型（首轮 cli smoke 即栽于此，换真靶模型后全绿）。
+
 ### 调研 —— OV 2026.5/Day-0 能力集与 WangCai 2.0 共性（2026-12-26，用户规格）：
 - **`docs/调研_OV2026.5_Day0能力_与WangCai2.0共性_2026-12-26.md`**（新增）：用户规格外部
   能力集逐条核实（9 行判定表）。关键数字：**40.4 GB＝Day-0 IR 仓 revision 直和**
