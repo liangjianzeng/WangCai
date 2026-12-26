@@ -249,6 +249,24 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
   （禁换官方二进制＝换 blessed harness，人类门级）⇒ B5 严格排 B2b 之后；B2b 现唯一缺项＝
   **H6（VS BuildTools，已预检 aka.ms 可达）**。
 
+### 228V 到位 —— B5 前半场对账全绿＋NPU 驱动预检通关（2026-12-26 深夜）：
+- **B5 前半场 ✅**（B2a 解锁，纯 stdlib 工具靶机复跑）：`tools/gguf_tensors.py`（钉住树 ggml.h）产
+  `models/reference/main-shard-tensors.csv` **911 行**；`view_sizes.py` 三输入对账——Σ张量数据
+  **15,526,907,392 B 自洽**／header_end=11,006,722·align=32·data_offset=11,006,752 实测／
+  **L1/L2 NPU 542 张量 trunk 视图 2.264GB(2.109GiB) worst case 与 §7.4 逐字一致**
+  （K8 341→1.960＋IQ 20→0.217＋fp 181→0.087，bpw 8.041；L3 662=20.384GB 口径注同前）。
+  与开发机 CSV 逐行 diff 留 geekpro 摆渡后一键补。
+- **B3 前置排雷 ✅（预检性质，不替 blessed 证据）**：官方 SDK 自带 python 绑定
+  （同 build 23908，`OPENVINO_LIB_PATHS` 环境变量自报规矩）——`available_devices=['CPU','GPU','NPU']`、
+  NPU `Intel(R) AI Boost`、**`DEVICE_ARCHITECTURE=4000`**（LNL 代际入 npu-adaptation 分段表靶机值）、
+  `NPU_DRIVER_VERSION=1004297`（与 PnP 双源一致）、总显存 16 GiB（§7.4 NPU 行分母）；
+  **alloc-bytes 判据官方读数通道实锤**：`NPU_DEVICE_ALLOC_MEM_SIZE` 空载 0→载模型 **98,304**；
+  NPU 编译＋推理＋`HETERO:CPU,NPU` 全绿。坑谱×2 入 B3 探针模板：精度提示只收 **f16/i8**
+  （f32 抛 options.hpp:74）；compile 期禁 **PERFORMANCE_MODE**。证据
+  `docs/证据_NPU驱动预检_2026-12-26.md`（脚本 `ov_precheck.py` 可复跑）。
+- **镜像坑**：tuna 对本 IP 突发 403 限流（`from versions: none`＋包 URL 403，同日早些时候还通）——
+  预检改走 SDK 自带绑定绕开；备用 aliyun（实测 2 MB/s）。
+
 ### 调研 —— OV 2026.5/Day-0 能力集与 WangCai 2.0 共性（2026-12-26，用户规格）：
 - **`docs/调研_OV2026.5_Day0能力_与WangCai2.0共性_2026-12-26.md`**（新增）：用户规格外部
   能力集逐条核实（9 行判定表）。关键数字：**40.4 GB＝Day-0 IR 仓 revision 直和**
