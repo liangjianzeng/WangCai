@@ -284,6 +284,22 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
   B2b 引擎图专测，不进 §8 P2 正式行）。pyopenvino 坑谱×4 补录：`reshape` 需 `special_zero`、
   `BitwiseAnd` 掩码须同 u8 类型、opset13 无 `bitwise_right_shift`（÷2ⁿ 仿）、`concat` 轴收 int。
 
+### 228V 到位 —— B3 十四探针执行器模板预写＋前哨 H7/H8 入门（2026-12-26 深夜⑤）：
+- **执行器模板 ✅**（`D:\MyLLM\bench\b3_probes.ps1`，`-DryRun` 演练过；B2b 一出 blessed 二进制即插即用）：
+  F12 纪律逐 run 清 `GGML_OPENVINO_*`＋per-run 编译缓存；**alloc 旁路采样器** `alloc_poller.py`
+  （官方绑定通道，预检已实锤 0→98,304）；**P-14 指纹逐 run 落档**（combo＋cli version＋env 全集，
+  缺项 run 不可引用）；**P-10/P-11 IR 判读器** `ir_check.py`（SDPA 存在性；TopK k 常量从 IR 自动抠值，
+  k>8 ⇒ FuseArgsortTopK 未命中登记为 decode 成本风险）；P-1/P-8 桶宽 M 走 server＋
+  `--spec-type draft-ngram --spec-draft-n-max M`（口径＝verify 行数 M+1，首跑钉死）；设备索引
+  运行时从 `--list-devices` 解析（**NPU 行匹配 `AI Boost`**——枚举纪律新例进执行器）；
+  14 探针 env 名全量 grep 对账 `src/ggml-openvino` 逐字一致；P-4 按 §16.3-7 勘误用 `DUMP_CGRAPH`
+  （NODEDUMP＝规划词）。
+- **前哨 H7（新人类门）**：u4 档案 §9 T1/T2——HETERO opt-in 补丁只在开发机安装副本，**228V 树
+  已随 bootstrap 被无补丁镜像覆盖** ⇒ P-13 现跑必在 `resolve_openvino_device_name:124-126`
+  GGML_ABORT（结果无效）；放行＝回填镜像＋重生成 patch（T1）＋env 登记表/文档补齐（T2）＝引擎改动。
+- **前哨 H8**：`tools/ref-run.ps1` L50 golden combo 硬编码 `drv4778`（dev-3720 谱系）——228V 实跑
+  须 `drv4297`（§16.4/P-14 指纹纪律），blessed 工具脚本改动待确认（`-HostTag` 参数化已备）。
+
 ### 调研 —— OV 2026.5/Day-0 能力集与 WangCai 2.0 共性（2026-12-26，用户规格）：
 - **`docs/调研_OV2026.5_Day0能力_与WangCai2.0共性_2026-12-26.md`**（新增）：用户规格外部
   能力集逐条核实（9 行判定表）。关键数字：**40.4 GB＝Day-0 IR 仓 revision 直和**
