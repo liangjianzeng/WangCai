@@ -771,7 +771,7 @@ P0 枚举（逐档 SKU／golden combo 指纹／§7.4 预算表填实）
 | 3 | ✅ 已完成（2026-12-26）：harness 冻结（cmd-bat 直写日志/CIM RSS/UTF8 读/交错 rep-major/temp=0/seed=42）＋**needle 全矩阵 12/12 逐字命中**＋**金标 7/8 通过**（例外臂链 320→768→1536 预注册执行：g03 于 768 机械判过；g01 思考迟收敛＝fail_budget 观察项，止损线定格）＋**PPL 基线 1.2469±0.01619**（corpus-v2/13,322 tok，RSS 16.0GB）＋**跨 rep/跨 harness 版本同 sha＝确定性实证**（needle reps=1 依据）；登记 `docs/证据_参照侧基线_2026-12-26.md` | §9/§6.2 | 无（参照侧本就不需靶机；g01 观察项 P1 后低优先复核） |
 | 4 | ✅ 闭环（2026-12-26）：③ 转换件 `models/reference/Qwen4-35B-A3B-IQ3_XXS-Q4Kconv.gguf`（912 行全量显式类型文件精准命中 140 IQ→Q4_K，**AUDIT_PASS** unwanted=0/missing=0/n-gram BF16 保留）＋KL 分布冻结（Mean KLD **0.004398±0.000295**／Max 0.706／99% 0.115／Same top p≈98.3%；PPL(Q) 1.2497 vs base 1.2469 逐字互证冻结基线）；阈值冻结提案已列（Mean≤0.010/99%≤0.15/Same top p≥97%，待 §6.2③ 评审确认）；坑登记×7＋审计门见 `docs/证据_KL工具链_2026-12-26.md` | §6.2/§16.3 | NPU 侧数值对拍（P2，靶机门控） |
 | 5 | ✅ 离线部分已完成（2026-12-26）：§7.4 trunk 视图精确值＝**2.264 GB worst case / 1.796 GB 下界**，逐张量证据 `docs/证据_trunk视图计量_2026-12-26.md`。方法：`tools/view_sizes.py`（GGUF 张量数组 offset-delta×§6.2 视图折算，张量数据合计 15,526,907,392 B 自洽校验通过）＋`tools/gguf_tensors.py` 头部逐张量 dims×类型 → 542 张量视图精确 GB，替换"量级 2–4GB"槽位 | §7.4 | 编译峰值/第二 ctx/RSS 靶机实测填实 |
-| 6 | 🔶 探针已闭环（2026-12-26）：blk.40 机械可抽取（厂商 mtp-patch 30/30 绝对偏移对账）＋基线 `qwen4exp.cpp::graph_mtp` 代码级支持＋`--spec-type draft-mtp` 入口在位→**MTP 分支保留，n-gram 降为第二 draft 源对照臂（对照臂钉 Q8_0 档：2026-12-26 用户终裁只用 Q8_0，靶机不下载 BF16）**（`docs/证据_blk40-MTP探针_2026-12-26.md`）。余：接受率探针集 CPU 初测（随第 3 项 harness） | §5.1/§12 第 4 项/§16.2 | MTP 接受率靶机终值（P3） |
+| 6 | 🔶 探针已闭环（2026-12-26）：blk.40 机械可抽取（厂商 mtp-patch 30/30 绝对偏移对账）＋基线 `qwen4exp.cpp::graph_mtp` 代码级支持＋`--spec-type draft-mtp` 入口在位→**MTP 分支保留，n-gram 降为第二 draft 源对照臂（对照臂钉 Q8_0 档：2026-12-26 用户终裁只用 Q8_0，靶机不下载 BF16）**（`docs/证据_blk40-MTP探针_2026-12-26.md`）。**靶机性能终裁完成（2026-12-26 晚，§17.1）：MTP n2/n3＝0.77×/0.70× 净亏→降为参照臂；主 draft＝DFlash2 自转 Q8_0（1.04×，接受率 50.7%）**（`docs/证据_dflash2投机解码_2026-12-26.md`）。原"接受率探针集 CPU 初测"被终裁吸收 | §5.1/§12 第 4 项/§16.2 | P3 接受率矩阵重定：dflash2 对话/代码/检索复述全矩阵为主，MTP/n-gram 为对照臂 |
 | 7 | 🔶 部分完成（2026-12-26）：逐 block 切换规划表已产出 `docs/证据_切换规划表_2026-12-26.md`（`tools/switch_plan.py`，主干 881 张量 L1/L2 各 323 hops、L3 103 hops，blk.40 30 张量单列；P3 实测对拍基线＋预注册判读规则）。**取证：引擎无 `NODEDUMP` env（全树 grep 零命中）——"NODEDUMP 真形状抽取"是规划词**；开发机现有替代手段＝`GGML_OPENVINO_FORCE_STATIC=1`＋`GGML_OPENVINO_DUMP_BIN`/`DEBUG_OUTPUT` 三件套，形状公式出处 `utils.cpp::get_graph_input_shape` 族（表三对拍时引用行号即口径）；若要逐 op 形状转储需新增 env 微补丁（引擎改动，按 AGENTS.md 开工前人类确认） | §8 P2/§4.5/§16.2 | FuseMoe 本机插件预测试、NPUW lowering、v(M)、逐 block 切换实测、形状转储微补丁（待确认） |
 | 8 | ✅ 静态分析闭环（2026-12-26）：`docs/证据_u4失败模式_2026-12-26.md`——三层判定（supports_op→翻译层→NPUW），**u4 线（强制分组 Q4_0_128，extra.cpp:574-593）不回退只 FAILED/abort，须与"静默回退 CPU"分开记账**；最危险项 F1/F2＝release 零日志静默落 CPU 污染 t/s；QSA top-k 腿（TOP_K/TOP_K_MASK 未注册）按构造在 CPU＝§4.5 hop 固定源；含 F1–F12 表＋靶机 14 条最小探针清单（唯一判据＝NPU 侧分配字节非零，不认 t/s） | §13/CHANGELOG 诊断节 | 靶机 u4 验证＋探针清单执行 |
 | 9 | ✅ 主体完成（2026-12-26）：`tools/profiles.py`——L0–L3 四份 profile（`configs/profiles/`）＋枚举→档位选择器＋**离线单测 7/7 PASS**（异常一律地板 L0）；`tools/energy_sample.ps1`（占用采样＋XTU 手填功率→J/token，计数器≠功率诚实声明）；`docs/复测排期模板_2026-12-26.md`（触发式复测表＋门序排期 S-01…S-08） | §6.5/§16.5/§16.4 | profile 匹配登记、能效实测、复测执行 |
@@ -793,3 +793,49 @@ P0 枚举（逐档 SKU／golden combo 指纹／§7.4 预算表填实）
 - **热**：记录 NPU 常驻下 UMA 平台的功率/频率衰减曲线；**NPU 常驻对 iGPU DVFS 的影响实测，不假设**（§16.2 通道 B）。
 - **分组**：L0 对每一放行级，同 prompt 集同时长；能效项与性能项同组实测（§9 规程），不单开。
 - **报告**：J/token（整机）与 W 稳态值，附极差；门判只取中位数（§9）。
+
+## 17. 交接后靶机实测与任务再排期（2026-12-26 晚，228V 到位后）
+
+> 交接书 → 本节：靶机到位后的一切开发/验证在此登记（任务再排期见 §17.3）；过程细节、
+> 复跑命令与坑谱全文见 `docs/证据_dflash2投机解码_2026-12-26.md`；原始输出在 `D:\MyLLM\bench\`。
+
+### 17.1 实测纪要（llama.cpp b13718＝build 5595b906d win-vulkan-x64，Arc 130V UMA，32GB）
+
+| 项 | 实测值 | 判定 |
+|---|---|---|
+| **Vulkan 基线**（llama-bench `-p 512 -n 128 -r 3` 默认参数） | **pp512 146.97±6.25／tg128 17.24±0.24 t/s** | §8 P0 首动作（L0 冒烟）部分完成；与 server nospec 臂 17.30（18.06/16.59/17.25）互证 |
+| 内存布局三分 | CPU **20,752 MiB**（n-gram Q8_0，NVMe mmap 按需换页）／Vulkan0 **13,373 MiB**（42/42 offload）／Vulkan_Host **970 MiB**（token_embd BF16） | 与厂商 README 逐项吻合；**"nvme放ngram"达成**；graphs reused=15／reallocs=0 |
+| 冷/热分离 | 冷跑 pp64 46.28／tg16 10.06（load 231–252 s＝34.7GB NVMe 读＋shaderc 5419 节点编译） | 报数一律 warmup＋多 rep |
+| **MTP 靶机终裁** | n2 **13.25（0.77×）**／n3 **12.10（0.70×）**，高方差（8.98–15.78） | **净亏，靶机不启用**；UMA 顺序 draft 前向＋同步开销结构性（README 0.9–1.5× 系 H200 不外推）；代码级"分支保留"判定不变（§16.3-6） |
+| **DFlash2 自转闭环** | 源 RadixArk @162f0a55：81 tensors／395,158,784 params／全 BF16（790,326,352 B，`50dd263e…`）→ Q8_0 draft **431,112,480 B（`5abc2da5…`）**；`dflash.target_feature_tap=attn_input`＋`tokenizer.ggml.pre=qwen4`＋22 个 `dflash.*` 键全核验 | 第三方坑全绕开：#33695 对 Qwen4Moe 目标**自动默认** attn_input（foobarbif/mxxm-t 两第三方件均缺此键→接受率崩） |
+| **draft 三源排序** | **dflash2 n3 18.04（1.04×，接受率 50.7%，mean len 2.52）＞ nospec 17.30 ＞ MTP 0.70–0.77×**；n8 钳 7 → 15.26（0.88×，接受率 25.9%） | **n3 即最优（V 形明确）**；主 draft 定案 |
+| **生产配置定案** | **192K ctx（196608）＋Q8_0 KV＋fa on＋dflash2 n3 → tg 17.63**（17.50/18.07/17.33，接受率 42.7%） | KV@192K ≈1 GB（f16 的 1/4），32GB UMA 无压力；ctx 放大本身无辜（q8_0 组≈基线） |
+| q4_0 判负 | 192K＋q4_0：**13.1（−25%）＋接受率 50.7%→26.0% 腰斩** | Vulkan q4-KV 路径病态（tg 崩＋接受率崩同时发生）；根因列为可选低优先项（§17.3） |
+| 启动件 | `D:\MyLLM\serve-dflash2.{bat,ps1}`：preflight 四件字节级校验／`-Background -Probe -Stop`／参数化 `-Ctx -KVType -Port -DraftNMax`；双击 bat＝生产配置 | 靶机默认推理入口候选（人类门①，§17.3） |
+| 环境坑×10 | pytorch.org 静默卡死→NJU/tuna 镜像；hf-mirror `main`≠`master` 且 15B `Invalid rev id` 假成功；Qwen4 根目录无 tokenizer.json→官方 `tokenizer-compat/` 四件套（ModelScope 可取）；根目录残留 tokenizer.json 劫持 compat 判定须删；native stderr `2>&1 |` 假 NativeCommandError→`1>`/`2>` 分离；Task Manager 3D 图不含 Vulkan compute→`Get-Counter '\GPU Engine(*)'` 按 pid 取证；等 | 全录证据文档坑谱节 |
+
+### 17.2 状态变更（§8/§16.3 对照）
+
+| 项 | 原状态 | 新状态 |
+|---|---|---|
+| §8 P0 首动作（228V L0 冒烟） | 未启动 | 🔶 **部分完成**：Vulkan 加载＋基线＋内存布局核验完毕；**逐档枚举／golden combo 指纹／§7.4 三项填实（编译峰值/第二 ctx/RSS）未做** |
+| §16.3-6 MTP 探针 | 余"接受率 CPU 初测" | ✅ 性能终裁完成（净亏→参照臂）；**P3 接受率矩阵重定：dflash2 全矩阵为主** |
+| P3 新增 | — | **ngram-simple/ngram-mod 投机入口**：b13718 在位未测（n-gram 表已常驻 NVMe，边际成本低） |
+| q4_0 病理 | — | 可选低优先：Vulkan q4-KV lowering 路径根因；q8_0 已定案不阻塞任何门 |
+
+### 17.3 后续任务排期评估（依赖驱动）
+
+1. **P0 补全（硬前置，阻塞全部后续）**：逐档 SKU 枚举＋golden combo 指纹登记（按
+   `docs/证据_P0枚举记录模板_2026-12-26.md` 填表）＋§7.4 预算表三项靶机填实＋u4 14 条探针
+   （判据＝NPU 侧 alloc-bytes 非零，不认 t/s）。
+2. **P1 靶机参照复核**：911 行张量表复核＋ref-run harness 靶机复跑（needle/PPL 对冻结基线
+   PPL 1.2469±0.01619 互证）。
+3. **P2 拱心石**：NPUW lowering 结局决策表→v(M)/hop 成本曲线→③ 保真度门 NPU 侧数值对拍
+   （Q4Kconv 转换件已入库，KL 阈值冻结提案待评审确认）。
+4. **P3 端到端**：split-verify S 对 §16.2 模型实测＋逐 block 切换实测（§16.3-7 规划表对拍）＋
+   **dflash2 接受率全矩阵**（对话/代码/检索复述三类，重定任务）＋ngram spec 入口实测。
+5. **触发式**：5.1 复测（`docs/复测排期模板_2026-12-26.md` S-01…S-08 门序）＋能效实测
+   （§16.5 协议，与性能项同组）。
+
+**人类门（待拍板）**：① `serve-dflash2` 生产配置是否入交接书 §11 清单作靶机默认推理入口；
+② q4_0 病理根因是否纳入 P2 探针清单；③ P3 接受率矩阵 prompt 集设计（三类覆盖口径）。

@@ -186,6 +186,13 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
   根目录残留 tokenizer.json 劫持 compat 判定须删；`TokenizersBackend` 类名版本兜底；native stderr `2>&1 |`
   假 NativeCommandError→`1>`/`2>` 分离；Task Manager 3D 图不含 Vulkan compute→`Get-Counter '\GPU Engine(*)'`
   按 pid 取证。证据 `docs/证据_dflash2投机解码_2026-12-26.md`（含可整段复跑命令与产物路径速查）。
+- **生产配置定案＋启动件＋方案 §17（2026-12-26 晚）**：`D:\MyLLM\serve-dflash2.{bat,ps1}` 落地
+  （preflight 四件字节校验／`-Background -Probe -Stop`／`-Ctx -KVType -Port -DraftNMax` 参数化，
+  双击 bat＝生产默认）；**192K ctx＋Q8_0 KV＋fa on＋dflash2 n3 实测 tg 17.63**（接受率 42.7%）——
+  **q4_0 判负**（13.1，−25%，且接受率 50.7%→26.0% 腰斩；ctx 放大无辜，q8_0 组≈基线）。
+  方案新增 **§17 交接后靶机实测与任务再排期**（实测纪要表＋§16.3-6 MTP 行更新为"性能终裁＝
+  净亏→参照臂"＋P0→P1→P2→P3→触发式五段排期＋三项人类门）；P3 接受率矩阵重定为
+  dflash2 对话/代码/检索复述全矩阵为主。
 
 ### 调研 —— OV 2026.5/Day-0 能力集与 WangCai 2.0 共性（2026-12-26，用户规格）：
 - **`docs/调研_OV2026.5_Day0能力_与WangCai2.0共性_2026-12-26.md`**（新增）：用户规格外部
