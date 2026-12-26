@@ -349,6 +349,17 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
   构建（含 B5 的 tokenize/perplexity）→ gate3 `OVERLAY_VERIFY=PASS` token（与 verify_overlay L60 对字）；
   各段落 log 独立，`b2b\result.txt` 汇总判行。装完一键即冲。
 
+### 228V 施工 —— 新人类门 H9：verify_overlay 的 OPENVINO3 是 dev-3720 专属假设（2026-12-27 凌晨④）：
+- **源码实锤**：引擎设备名＝`"OPENVINO" + 物理枚举序号`（`ggml-openvino.cpp:1983-1987`；AUTO/MULTI/HETERO
+  在 `ov_enumerate_devices` :25-27 被滤）。228V 物理设备只有 **CPU / iGPU / NPU 三台** ⇒
+  `--list-devices` 只会出现 `OPENVINO0..OPENVINO2`；而 `verify_overlay.ps1` **L51 硬编码
+  `$dev -match 'OPENVINO3'`**（dev-3720 应有独显凑足 4 台）⇒ **B2b gate3 在靶机必 FAIL**。
+- **判据替换提案（待拍板，blessed 工具改动）**：甲案（推荐）语义判据＝设备列表含
+  `GGML_OPENVINO_DEVICE=NPU`（L1990 描述行天然携带，机器无关）；乙案参数化设备列表；
+  丙案不改工具、靶机 `-Keep` 人工判读留档。**未批则按丙案走**（gate3 FAIL 本身作证据保留）。
+- **worktree 前置预检 ✅**：blobless 浅树（deepen 1000）上 `git worktree add` base `41be0bdc9`
+  实弹 exit=0（对象齐、试后清桩、HEAD 完好）——gate3 之外的最后一颗已知暗雷排除。
+
 ### 调研 —— OV 2026.5/Day-0 能力集与 WangCai 2.0 共性（2026-12-26，用户规格）：
 - **`docs/调研_OV2026.5_Day0能力_与WangCai2.0共性_2026-12-26.md`**（新增）：用户规格外部
   能力集逐条核实（9 行判定表）。关键数字：**40.4 GB＝Day-0 IR 仓 revision 直和**
