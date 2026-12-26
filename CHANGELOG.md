@@ -300,6 +300,16 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
 - **前哨 H8**：`tools/ref-run.ps1` L50 golden combo 硬编码 `drv4778`（dev-3720 谱系）——228V 实跑
   须 `drv4297`（§16.4/P-14 指纹纪律），blessed 工具脚本改动待确认（`-HostTag` 参数化已备）。
 
+### 228V 到位 —— B3 执行器全表验收＋B2b 构建配方预研（2026-12-26 深夜⑥）：
+- **执行器全表验收 ✅**：14 探针→**19 条 run 变体** `-DryRun` 全出（P14 为被动聚合行）；server 分支
+  修复重复 `-PassThru`；`alloc_poller.py` 独立 smoke 通（空载 0 基线与预检一致，CSV/PEAK 即判定格式）
+  ——判据通道端到端闭环，B2b 后 B3＝纯执行。
+- **B2b 构建配方预研 ✅（免 B5 二返）**：`verify_overlay.ps1` L52 点名四 exe＝`build.ps1` 默认
+  target；但 `ref-run.ps1` L66 **llama-tokenize 无缺失守卫**、PPL 互证需 **llama-perplexity**，均不在
+  默认列——钉住树 `tools/{perplexity,tokenize}` 存在、target 名可用 ⇒ **首建即跑**
+  `build.ps1 -Target llama-cli,llama-completion,llama-bench,llama-server,llama-tokenize,llama-perplexity`
+  （`-Target` 原生支持，非工具改动）。
+
 ### 调研 —— OV 2026.5/Day-0 能力集与 WangCai 2.0 共性（2026-12-26，用户规格）：
 - **`docs/调研_OV2026.5_Day0能力_与WangCai2.0共性_2026-12-26.md`**（新增）：用户规格外部
   能力集逐条核实（9 行判定表）。关键数字：**40.4 GB＝Day-0 IR 仓 revision 直和**
