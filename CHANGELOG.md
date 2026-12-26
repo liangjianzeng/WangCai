@@ -165,6 +165,28 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
   撤销＋UTF-8 重写该行，复验零混入）。类型文件以 `tools/tensor_types_qwen4_140toq4k.txt`
   入仓（`/models/` 策略不入库）。
 
+### 228V 到位 —— llama.cpp Vulkan 基线、draft 终裁与 DFlash2 自转（2026-12-26）：
+- **n-gram 档终裁落地（用户拍板"只用 Q8_0"）**：`-00002-of-00002` 硬链指 Q8_0（21,760,487,616 B，
+  `537fac73…` 校验一致），BF16 档不落地靶机（README 明证查找表类型不影响速度）；回写交接书
+  §2/P2/§10-4 与方案 §15.3/§16.3-6。
+- **Vulkan 基线（llama-bench b13718＝5595b906d win-vulkan-x64，Arc 130V UMA）**：
+  **pp512 146.97±6.25／tg128 17.24±0.24 t/s**，与 server nospec 臂 17.30 互证；内存布局与厂商
+  README 三分逐项吻合（CPU 20,752 MiB=n-gram NVMe mmap／Vulkan0 13,373 MiB 42/42 offload／
+  Vulkan_Host 970 MiB token_embd）。冷跑（46/10 t/s）与热跑分离报数，load 231–252 s 归 shaderc＋NVMe。
+- **MTP 靶机终裁＝不启用**：`draft-mtp` n2 13.25（0.77×）／n3 12.10（0.70×）净亏（UMA 顺序 draft
+  同步开销结构性，README 0.9–1.5× 系 H200 不外推）；代码级"分支保留"判定不变（blk40 探针档案）。
+- **DFlash2 自转闭环（绕开全部第三方坑）**：RadixArk safetensors @162f0a55 本机 header 实测
+  **81 tensors／395,158,784 params／全 BF16**（790,326,352 B，`50dd263e…`）→ `convert_hf_to_gguf.py`
+  @同 commit → Q8_0 draft **431,112,480 B（`5abc2da5…`）**；核验 **`dflash.target_feature_tap=attn_input`**
+  （#33695 对 Qwen4Moe 目标自动默认——正是 foobarbif/mxxm-t 两第三方件缺的键）＋`tokenizer.ggml.pre=qwen4`
+  ＋22 键 `dflash.*`。**实测三源排序：draft-dflash2 n3 18.04 t/s（1.04×，接受率 50.7%，mean len 2.52）
+  ＞ nospec 17.30 ＞ MTP**；n8 钳 7 反噬（15.26，0.88×）——n3 即最优点，推荐入常规推理配置。
+- **环境与坑谱（9 条实录）**：`download.pytorch.org` 静默卡死→NJU/tuna 镜像；hf-mirror `main`≠`master`
+  与 15 B `Invalid rev id` 假成功；Qwen4 根目录无 tokenizer.json→官方 `tokenizer-compat/` 四件套（ModelScope）；
+  根目录残留 tokenizer.json 劫持 compat 判定须删；`TokenizersBackend` 类名版本兜底；native stderr `2>&1 |`
+  假 NativeCommandError→`1>`/`2>` 分离；Task Manager 3D 图不含 Vulkan compute→`Get-Counter '\GPU Engine(*)'`
+  按 pid 取证。证据 `docs/证据_dflash2投机解码_2026-12-26.md`（含可整段复跑命令与产物路径速查）。
+
 ### 评审整改 —— 全文评审 13 项闭环（2026-12-26）：
 - **评审记录**：`docs/评审_WangCai2.0_2026-12-26.md`（评审人视角整体方案评审，H1–H4／M1–M6／
   L1–L3 共 13 项；当日整改全部闭环，逐项落点见方案 §16.1 对照表）。
