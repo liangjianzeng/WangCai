@@ -229,6 +229,29 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
 - 回写：调研文档 §8-5 ✅、交接书 §10-9 ✅；NPU 主臂结构不动（L0–L3 阶梯不变）。
 - 未决项余量不变（调研文档 §8-1/2/3/4/6/7，其中 1/2/3 仍待用户澄清）。
 
+### 裁定与调研波 —— 硬件范围＝仅 228V、算子名＝Day-0 IR 字面名（2026-12-26 用户裁定）：
+- **三项用户裁定**：① 硬件范围＝**仅靶机本机 228V**，其他线不管（「线接近本机
+  才是开局」）；② 「这个方案」＝**当前的 openvino 方案参考**（调研文档 §0 解读
+  成立）；③ 算子名自主调研分析（用户指示）。DFlash2＝**其他会话验证正收益但
+  很弱**（跨会话确认，与本仓 n3 1.04× 实测一致）。
+- **算子名裁定（决定性证据）**：Day-0 IR XML（@11b93101）字面实载
+  `QSAPrepare ×10 / SparseAttentionIndexer ×10 / SparseAttention ×10`（每
+  indexed_attention 层一组三元，层间距 ≈2002）；当前 revision（229407d7）同名
+  同数——命名在 2026-12 nightly 时代稳定。config.json：40 层＝30×
+  linear_attention（GDN）＋10×indexed_attention（QSA），full_attention_interval=4
+  ——IR 的 Loop/Range/ScatterUpdate/SoftPlus/ReduceProd ×30＋GroupConvolution ×31
+  ＝GDN 层、10 组 QSA 三元＝indexed_attention 层、SoftMax/TopK ×40＝逐层 MoE
+  路由。transformers Qwen4Exp 三阶段流水线（prepare_compression_groups→
+  QSAIndexer/Selector→build_attention_mask_from_topk＋indices 传递）一一对位；
+  master 的 PagedQSAIndexer＝后时代改名（era 纪律：算子名同样是时代产物）。
+  调研文档 §4.9 重写、§1 行 2 ⚠️→✅。
+- **缺口补齐（用户「其他按你建议」）**：OVMS Model Cache 页逐行抓取（GPU 收益
+  最显著、`--cache_dir` 作用 GenAI servable、节点级 CACHE_DIR 优先——调研文档
+  §4.5）；草稿可得性已调研（DFlash2 Qwen4 丰富含 FastFlowLM NPU q4nx 版；
+  EAGLE3 仅 1 冷门件；FastDraft 无——§8-6）；Day-0 公告本体＝三方闭环（§8-4）。
+- 回写：调研文档 §0/§1（行 2·9）/§4.5/§4.9/§5/§6-5/§7/§8（全部闭环）/§9；
+  交接书 §10-10。
+
 ### 评审整改 —— 全文评审 13 项闭环（2026-12-26）：
 - **评审记录**：`docs/评审_WangCai2.0_2026-12-26.md`（评审人视角整体方案评审，H1–H4／M1–M6／
   L1–L3 共 13 项；当日整改全部闭环，逐项落点见方案 §16.1 对照表）。
