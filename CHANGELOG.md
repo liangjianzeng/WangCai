@@ -267,6 +267,23 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
 - **镜像坑**：tuna 对本 IP 突发 403 限流（`from versions: none`＋包 URL 403，同日早些时候还通）——
   预检改走 SDK 自带绑定绕开；备用 aliyun（实测 2 MB/s）。
 
+### 228V 到位 —— B5 张量表逐行比对闭环＋B3-P5 u4 探针预跑全绿（2026-12-26 深夜④）：
+- **B5 逐行 diff 当场闭环 ✅**：原计划"待 geekpro 摆渡"作废——开发机 per-tensor 表本就在仓
+  （`docs/证据_trunk视图计量_2026-12-26-per-tensor.csv`，911 行，含 tier/nelem/gguf_bytes/backend_L0-3/
+  npu_view_bytes_L0-3）。靶机表 vs 开发表三重比对**全等**：名集合✓、文件序✓、`type_name`↔`type`
+  0 失配✓、逐张量字节（相邻 offset 差 vs `gguf_bytes`）0 差且 padding 全 0✓。
+  坑谱：PS 5.1 GBK 吃掉中文文件名⇒python 侧 glob 自定位＋`utf-8-sig`。
+- **B3-P5 u4 单 op 探针预跑 ✅（预跑性质，引擎图对照待 B2b）**：`D:\MyLLM\bench\ov_u4_probe.py`
+  （可复跑，原始输出 `u4probe.out`）——生产 NPUW 配置逐字复用（`ggml-openvino-extra.cpp:240-257`），
+  N=1024/K=4096/group-128，判据＝编译结局＋alloc-bytes（t/s 不参与）：
+  **U1（u8→f16 group-scale dequant MatMul）／U2（＋权重链 Transpose）／U3（i4 nibble 拆包：
+  BitwiseAnd＋÷16 整除仿 >>4＋Convert＋concat）／U4（＋nibble 流 Transpose）全部
+  NPU-COMPILE-OK＋NPU-INFER-OK**，编译期 alloc 非零最高 52.6 MB。
+  **3720 `UnrollPermuteDMA: Can't convert 4 Bit to Byte` 型缺陷（4-bit 数据叠 permute）
+  在 23908×drv4297 代未复现**（OV 层正向信号；真 u4 Constant 与 FuseMoe 行对齐断言仍待
+  B2b 引擎图专测，不进 §8 P2 正式行）。pyopenvino 坑谱×4 补录：`reshape` 需 `special_zero`、
+  `BitwiseAnd` 掩码须同 u8 类型、opset13 无 `bitwise_right_shift`（÷2ⁿ 仿）、`concat` 轴收 int。
+
 ### 调研 —— OV 2026.5/Day-0 能力集与 WangCai 2.0 共性（2026-12-26，用户规格）：
 - **`docs/调研_OV2026.5_Day0能力_与WangCai2.0共性_2026-12-26.md`**（新增）：用户规格外部
   能力集逐条核实（9 行判定表）。关键数字：**40.4 GB＝Day-0 IR 仓 revision 直和**
