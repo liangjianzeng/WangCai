@@ -337,6 +337,18 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
 - **坑谱新例**：dflash2 draft GGUF 是**无头模型**，`-m` 独立载入必 `failed to create_context`——
   smoke/探针脚本禁拿 draft 当独立模型（首轮 cli smoke 即栽于此，换真靶模型后全绿）。
 
+### 228V 施工 —— H6 批复执行中：BuildTools 装 D 盘（2026-12-27 凌晨②）：
+- **H6 获批**（用户「装d盘」）⇒ goal 复活；bootstrapper aka.ms 落机（4.47 MB，sha256 `83FD908A…`），
+  静默装目标 **`D:\VisualStudio\2022\BuildTools`**（VCTools＋推荐组件）。
+- **卡死诊断（新坑谱）**：首轮 `--quiet` 十分钟 0 字节——**根因＝非管理员会话（Medium IL）等无人点的
+  UAC**。诊断指纹四件套：vsbt.log 0B＋无 setup 子进程＋CDN 健康（400/1.7s）＋`Consent.exe` 挂起。
+  账户核实 `Administrators=deny only`＝管理员过滤令牌 ⇒ 弹窗**只需点「是」**。清桩后 `RunAs` 重发，
+  现在等用户桌面一点。
+- **B2b 自动链预写 ✅**（`D:\MyLLM\bench\b2b_chain.ps1`，parse 过）：gate0 vswhere 定位 D 盘工具集 →
+  gate1 `configure.ps1`（venv PATH 前置，保 cmake 4.5.1 触发 policy-floor 兜底）→ gate2 **六 target**
+  构建（含 B5 的 tokenize/perplexity）→ gate3 `OVERLAY_VERIFY=PASS` token（与 verify_overlay L60 对字）；
+  各段落 log 独立，`b2b\result.txt` 汇总判行。装完一键即冲。
+
 ### 调研 —— OV 2026.5/Day-0 能力集与 WangCai 2.0 共性（2026-12-26，用户规格）：
 - **`docs/调研_OV2026.5_Day0能力_与WangCai2.0共性_2026-12-26.md`**（新增）：用户规格外部
   能力集逐条核实（9 行判定表）。关键数字：**40.4 GB＝Day-0 IR 仓 revision 直和**
