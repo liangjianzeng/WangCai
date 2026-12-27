@@ -440,6 +440,16 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
   `restore_overlay.ps1` 在位；L37 OV 目录拼写与已验 `OpenVINOConfig.cmake` 逐字一致；`-Keep`
   （H9 丙案兜底）在位。**gate3 无已知未知项**——B2b 四 gate 全部预检清零，只等装机落地。
 
+### 228V 施工 —— 骨架↔挂具口径打架当场修正：b4 五模式→六模式（2026-12-27 上午⑥）：
+- **打架点**：`b4_measure.ps1` spec 支路实现＝dflash2（`-md`＋`draft-dflash2 n-max=3`），与骨架
+  冻结口径"第二 ctx＝ngram-mod 差值"冲突——根因＝混淆 §7.4 主表**第二 ctx（verify）**（P2 ngram
+  桶化形态）与 **④ dflash2 draft ctx**（第三种上下文，性质不同）。
+- **修正＝双口径并测**：新增 **`specngram` 模式**（`ngram-mod n-max=4 n-min=1`，与 B3 P1/P8 参数
+  同源）冻结为 §7.4 主表差值口径（specngram−nospec）；`spec`（dflash2）转 **④ 补充登记行，不入
+  v1 go/no-go**（128K/1M ctx"产品决策不进 v1 预算"先例同格）；挂具 parse 过、骨架同步改写。
+- **已知限制登记**：差值两臂皆纯 CPU 后端（无 `-dev`）——NPU 静态 padding 差异未含；预算贴边时
+  用组合模式（npu×specngram）复测。属草稿期勘误（骨架当日、无实测回填），D 登记留痕不抹。
+
 ### 调研 —— OV 2026.5/Day-0 能力集与 WangCai 2.0 共性（2026-12-26，用户规格）：
 - **`docs/调研_OV2026.5_Day0能力_与WangCai2.0共性_2026-12-26.md`**（新增）：用户规格外部
   能力集逐条核实（9 行判定表）。关键数字：**40.4 GB＝Day-0 IR 仓 revision 直和**
