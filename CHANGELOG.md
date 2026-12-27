@@ -485,6 +485,12 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
 +  23908 全谱由 P-14 指纹登记承载）；**H9 甲**＝L51 `OPENVINO3→'GGML_OPENVINO_DEVICE=NPU'` 语义判据；
 +  **H11 甲**＝`configure.ps1` L88 补 `build.ps1` L56 型 cmd 文件重定向。任一批文到达即刻施加。
 
+### 228V 施工 —— B3 执行器 DLL 盲点排除（2026-12-27 凌晨⑩）：
+- b3 smoke 历次用**官方件**，blessed 的 OV DLL 装载路径从未实测——实核 `b3_probes.ps1` L26
+  `$bin`＝blessed `build\bin`、L31–34 `ov\openvino` 三连前置（libs＋tbb＋intel64\Release）＋
+  `OPENVINO_LIB_PATHS`，与 chain2 smoke 同款 PATH ⇒ 19 连跑无 DLL-not-found 风险。
+- 构建心跳：gate2 编译推进（208 obj、cl×9、无错误行）。
+
 ### 调研 —— OV 2026.5/Day-0 能力集与 WangCai 2.0 共性（2026-12-26，用户规格）：
 - **`docs/调研_OV2026.5_Day0能力_与WangCai2.0共性_2026-12-26.md`**（新增）：用户规格外部
   能力集逐条核实（9 行判定表）。关键数字：**40.4 GB＝Day-0 IR 仓 revision 直和**
