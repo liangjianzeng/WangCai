@@ -475,6 +475,16 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
 +- **战况**：chain2 重发 → GATE0 OK（vswhere 命中 D 盘工具集）→ **GATE1 configure PASS
 +  （08:48:17，build.ninja 在位）** → GATE2 六 target 构建中（cl×10 并行；job `pwsh-6c00ffaa34054f0f`）。
 
+### 228V 施工 —— B5 后半场全链预检通过；三门"批后即贴"预案钉死（2026-12-27 凌晨⑨）：
++- **`ref-run.ps1` 155 行通读 ✅**：**靶机侧假设仅 L50 combo 一处**（H8 一行即可解锁）；harness 自身
++  PS5.1 安全——L94–103 作者自证"PS 5.1 reliable combo"（Start-Process＋cmd bat 文件重定向），
++  `llama-tokenize` 走 .NET Process 重定向，均不碰 configure 型 stderr 雷。
++- **prompt 资产实核 ✅**：`prompts\golden` **8 件**＋`prompts\needle` **12 件**＋双 `manifest.csv`
++  全在位（needle 12/12 判定输入齐，B5 后半场无缺料）。
++- **三门一行化预案（未施加，等批文）**：**H8**＝L50 `drv4778→drv4297`（保 blessed 四段格式，
++  23908 全谱由 P-14 指纹登记承载）；**H9 甲**＝L51 `OPENVINO3→'GGML_OPENVINO_DEVICE=NPU'` 语义判据；
++  **H11 甲**＝`configure.ps1` L88 补 `build.ps1` L56 型 cmd 文件重定向。任一批文到达即刻施加。
+
 ### 调研 —— OV 2026.5/Day-0 能力集与 WangCai 2.0 共性（2026-12-26，用户规格）：
 - **`docs/调研_OV2026.5_Day0能力_与WangCai2.0共性_2026-12-26.md`**（新增）：用户规格外部
   能力集逐条核实（9 行判定表）。关键数字：**40.4 GB＝Day-0 IR 仓 revision 直和**
