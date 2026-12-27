@@ -10,6 +10,18 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
 
 此处累积已入库、随下一版发布的改动。
 
+### 228V 施工 —— 金丝雀阳性对照：LFM3-1.7B 纯 NPU 在 228V 跑通（2026-12-27 晚间④）
+
+- **背景**：dev-3720 不可用（用户裁定），H12 甲索还作废；不再依赖 dev 引擎，用仓内既有阳性模型单独标定 228V 的 NPU 栈。
+- **模型**：ModelScope `LiquidAI/LFM3-1.7B-GGUF` 的 `LFM3-1.7B-Q4_K_M.gguf`（1,099,627,808 B，sha256 `3793e1e6…`，逐字对）落 `models/`。
+- **构建**：当前 main（甲界 `abb76ab38`＋五刀，`ggml-openvino.dll` mtime 17:30:55）＋OV 2026.5.1(23908)＋drv 4297；设备 `OPENVINO2 = Intel(R) AI Boost (NPU 4000) · 16384 MiB`。
+- **结果（脚本 `D://MyLLM//bench//canary_lfm3.ps1`）**：
+  - 默认（带 `GGML_OPENVINO_CACHE_DIR`）→ `No "WeightlessCacheAttribute" ... weights separation flow`（plugin.cpp:62）——**仓内同族旧案**（2026-11-16 高内存 31.8 GB 同报错；defect-npu-qwen35 5540 新 driver 收紧契约；defect-npu-mtmd 磁盘满伪象；HANDOFF §2.2 WSH contract）；机制（NPU 插件源码 plugin.cpp:437-467）＝`CACHE_DIR 非空 ∧ CACHE_MODE=OPTIMIZE_SIZE ⇒ ENABLE_WEIGHTLESS=YES` 强检每个 Constant 的 WeightlessCacheAttribute（引擎常量不带）；`NPUW_WEIGHTS_BANK=NO` 无效。
+  - **`-NoCache`**：冷编译 194–267 s/题 → **三问 3/3**（Beijing/Paris/2），decode 30.3–33.1 t/s，exit 0，无 `Compute error`，日志 `using device OPENVINO2 (... NPU (selected) - Intel(R) AI Boost (NPU 4000))`＋`[vpux-compiler]` 行（NPU 编译器实证）。
+  - **带缓存＋`GGML_OPENVINO_NPU_COMPILE_OVERRIDES=CACHE_MODE=OPTIMIZE_SPEED`**：冷 232 s、同缓存复跑 **20 s**（31.7 t/s）；缓存 9.9 GB。
+- **影响**：①228V NPU 栈（硬/驱/OV/引擎）对已知良好模型是活的＝金丝雀成立，Qwen4 失败可归因于 qwen4exp 图/op 层而非栈；②`GGML_OPENVINO_CACHE_DIR` 默认配方在 228V 必踩该 throw，B3 复跑前须改 env（不缓存 或 override OPTIMIZE_SPEED）；③alloc 侧车跨进程读数恒 0（预检 0→98304 是同进程 in-process）——判据通道要改口或 in-process；④**不改 Qwen4 P2 判决**，仅作归因分层与回归护栏。
+
+
 ### 228V 到位前施工 —— §16.3 清单开工（2026-12-26）：
 - **靶文件到机与钉死升级**：主 shard `Qwen4-35B-A3B-GSQ-RCO-IQ3_XXS-00001-of-00002.gguf`
   全量下载至 `models/`，本机 SHA256 全文件比对 ModelScope manifest 一致（`6c9edd5e…`）；
