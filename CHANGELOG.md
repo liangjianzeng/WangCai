@@ -509,6 +509,16 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
   实物 ultra2（LNL）——该文档 L46-47 自警的"错误世代比 unknown 危险"在 228V 真实化；dart 侧改动＝
   人类门，bench 侧免疫（运行时 `AI Boost` 匹配）。
 
+### 228V 施工 —— overlay 换版静默污染隐患焊死：指纹加 overlay 摘要锚（2026-12-27 上午⑫）：
+- **隐患**：P-14 指纹只钉 cli commit（abb76ab38）——**overlay 换版不改变指纹**；若 H12 走乙案（dev 侧重出
+  overlay 再建），甲/乙两界测量将顶**同一 golden combo 名**混入 P2 表＝静默换件污染。
+- **焊死**：`b3_probes.ps1` 每条 run 的 P-14 指纹新增 `overlay_files_digest`（manifest 97 条文件**实字节**
+  hash 的有序聚合 hash，双跑确定性验过）；`b3_report.ps1` citable 门加**跨行一致性**＋
+  `-ExpectedOverlayDigest` 双闸。双向自检全绿：同值⇒YES；漂值⇒`NO(overlay_digest_mismatch;
+  overlay_digest_crossrow_drift)`。
+- **甲界锚定值登记**：`17d5a7e68d772a4c898a0e59d8fe4d7c4d6ffc57686c55c6896662889366b946`（H12 收口后
+  按最终 overlay 状态重算并登记，作为 B3/B4 全部证据的修订版锚）。
+
 ### 调研 —— OV 2026.5/Day-0 能力集与 WangCai 2.0 共性（2026-12-26，用户规格）：
 - **`docs/调研_OV2026.5_Day0能力_与WangCai2.0共性_2026-12-26.md`**（新增）：用户规格外部
   能力集逐条核实（9 行判定表）。关键数字：**40.4 GB＝Day-0 IR 仓 revision 直和**
