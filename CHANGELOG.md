@@ -580,6 +580,13 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
   （A–G：origin/main 预览→97/97 哈希预演→**乙界换锚**→ff-only pull→repo≡预览→blessed verify `-Keep`→
   P2 快门〔devline＋alloc>0＋tokens>0，exit 不作为判据〕；全量 B3/B4 不入脚本＝空机门留人侧）。
 
+### 228V 施工 —— L0 链双坑定罪＋甲案确认（2026-12-27 上午⑰）：
+- harness Job runner 杀作业（exit 0x40010004）⇒ L0 链**分段化**（`b5_stage.ps1` n/g/p 三后台段）。
+- **自书坑留痕**：`powershell -File` 不 marshaling 数组⇒`-PromptFiles` 绑参炸（11:52 空跑一轮）；
+  修＝`-Command` 内联文件集；单针冒烟 HIT=True 后放全段。**坑谱：向 -File 传数组一律改 -Command**。
+- **速度定谳**：单发 16k 针实测 10.5 min（pp 26.8 t/s＝dev 275HX 的 ~1/3）——2.5h 为整段 ETA 非单发；
+  228V CPU pp/RSS 数据本身入 §7.4 CPU 臂。**用户甲案（12:55）＝冻结配方原样跑完，无砍量。**
+
 ### 调研 —— OV 2026.5/Day-0 能力集与 WangCai 2.0 共性（2026-12-26，用户规格）：
 - **`docs/调研_OV2026.5_Day0能力_与WangCai2.0共性_2026-12-26.md`**（新增）：用户规格外部
   能力集逐条核实（9 行判定表）。关键数字：**40.4 GB＝Day-0 IR 仓 revision 直和**
