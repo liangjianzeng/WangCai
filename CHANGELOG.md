@@ -10,6 +10,13 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
 
 此处累积已入库、随下一版发布的改动。
 
+### 228V 施工 —— P3/cpu_static 对照臂：翻译/构图层零长 Slice→Reshape 异常（非 NPU 专属）（2026-12-27 晚间⑥）
+
+- **执行**：`b3_probes.ps1 -Probes P3 -OutRoot p3_cpu_k5`（`GGML_OPENVINO_DEVICE=CPU`＋`FORCE_STATIC=1`，dev `OPENVINO0`，同锚 `03137b80…`）。1m43s，exit 0 但 hits={}（0 token）。
+- **结果**：图能编译（无 fastfail），compute 段三抛 `reshape_shape_inference.hpp:365` —— `Reshape(Slice [1,1,2,0])→[1,1,2,4096]` ×2 与 `Reshape(Slice [1,1,27,0])→[1,1,27,4096]`，随后 `process_ubatch` 失败、`decode: Compute error. off=0 n_batch=2048`。
+- **同谱**：与刀 5 前 fix4 NPU 臂 9:05/15:45/22:42 的 Reshape 报错逐字同族 ⇒ 该零长 Slice 缺陷家族刀 5 未消除；NPU 臂只是在翻译警告后于 `compile_model` 段 fastfail，没走到这条异常。
+- **判定**：实测＝全融合静态图在翻译/构图阶段即产出退化 Slice/Reshape（F9 谱，非 NPU 插件单点坏）；假设（未证）＝NPU 臂因 HC pre/post＋top-k mask 落 CPU 而把致错融合节点切出 OV 图。P2/npu 与 P3/cpu_static 双臂 0 token ⇒ 按 §8 P2 表落 L0 的前提成立；CPU 臂 1.7 min/轮且有异常文本，是否修 translator 待裁定。
+
 ### 228V 施工 —— P2/npu 单探针（五刀终版新锚）：翻译通过，NPU 编译段 0xC0000409 fastfail（2026-12-27 晚间⑤）
 
 - **执行**：`b3_probes.ps1 -Probes P2 -OutRoot p2probes_k5`（P2/npu 本就 Purge 无缓存、不设 CACHE_DIR，无需改 env；新锚 `overlay_files_digest=03137b80…`）。
