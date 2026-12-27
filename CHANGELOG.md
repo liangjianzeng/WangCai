@@ -434,6 +434,12 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
   参数、P-14 指纹、`AI Boost` 运行时解析），实测列全留白——与 B6 骨架同纪律：**回填只准填实测列，
   判读规则改动＝人类门**。
 
+### 228V 施工 —— verify_overlay 全链接线预检通过（2026-12-27 上午⑤）：
+- 逐行验 L16–64：cmake 探测由 b2b_chain 的 venv PATH 前置满足（**Android SDK 3.22.1 兜底路径在靶机
+  不存在**＝dev-3720 残影，正常路径不受影响）；裸 `git` 实核可解析（系统 PATH 有 Git\cmd）；
+  `restore_overlay.ps1` 在位；L37 OV 目录拼写与已验 `OpenVINOConfig.cmake` 逐字一致；`-Keep`
+  （H9 丙案兜底）在位。**gate3 无已知未知项**——B2b 四 gate 全部预检清零，只等装机落地。
+
 ### 调研 —— OV 2026.5/Day-0 能力集与 WangCai 2.0 共性（2026-12-26，用户规格）：
 - **`docs/调研_OV2026.5_Day0能力_与WangCai2.0共性_2026-12-26.md`**（新增）：用户规格外部
   能力集逐条核实（9 行判定表）。关键数字：**40.4 GB＝Day-0 IR 仓 revision 直和**
