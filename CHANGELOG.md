@@ -389,6 +389,19 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
   弹窗仅需「是」）；非编译依赖的实事（含 B6 预注册骨架）已全部入库。goal 挂 blocked 等旨，
   防轮次空耗；批复到达即 resume，从守夜战报（`b2b\result.txt`）续排 B1→B3→B4→B5→P2。
 
+### 228V 施工 —— UAC 已点；首装败于 VS 参数回归坑（exit 87），修正重发（2026-12-27 上午）：
+- **定罪链**：守夜 job 逮到 `START 8:02:42 → EXIT 87 @ 47s`；TEMP `dd_installer_*.log` 实锤——
+  **安装客户端 4.13.39 拒绝 `--installationPath` 与 `--log`**（bootstrapper 原样透传不映射；
+  telemetry `quiet=False/processtype=ui` 证明根本没进静默模式，直接打用法帮助退 87）。
+  证据已拷 `D:\MyLLM\bench\vsbt_fail87\`（dd_bootstrapper＋dd_installer 双日志）。
+- **修正重发**：`--installPath`（setup.exe 原生拼写）＋去 `--log`（TEMP dd_* 自动落即可）＋
+  去 `--nocache`（留包缓存，修/复装免再下载）。新 wrapper `vsbt_install2.bat`→`vsbt2.exit`，
+  守夜换 `b2b_watcher2.ps1`，EXIT 0/3010 自动接棒 `b2b_chain.ps1` 纪律不变。
+- **副产物利好**：安装客户端已落 `C:\Program Files (x86)\Microsoft Visual Studio\Installer`
+  （**vswhere=True**）——b2b_chain gate0 的 vswhere 前置就位，且重发免再拉 vs_installer.opc。
+- **坑谱入档**：VS 静默装的参数合法性以 `dd_installer` 日志为准绳——**bootstrapper 接受的参数
+  ≠ setup.exe 接受的参数**（新版客户端删掉了 `--installationPath` 别名与 `--log`）。
+
 ### 调研 —— OV 2026.5/Day-0 能力集与 WangCai 2.0 共性（2026-12-26，用户规格）：
 - **`docs/调研_OV2026.5_Day0能力_与WangCai2.0共性_2026-12-26.md`**（新增）：用户规格外部
   能力集逐条核实（9 行判定表）。关键数字：**40.4 GB＝Day-0 IR 仓 revision 直和**
