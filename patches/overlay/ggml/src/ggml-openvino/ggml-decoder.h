@@ -424,7 +424,21 @@ public:
     bool is_bound_to(const ggml_cgraph * cgraph) const;
 
     static bool is_inp_tok(const ggml_tensor * tensor, const ggml_tensor * op) {
-        return op->op == GGML_OP_GET_ROWS && tensor == op->src[1] && op->src[0]->op == GGML_OP_NONE;
+        // A token-id input is the index leaf of the MAIN token-embedding lookup: consumers clamp
+        // it to {1,1,1,token_count} (graph input sizing) and pad/truncate it at bind time. The
+        // pure structural predicate (GET_ROWS whose src[1] is a leaf, over a NONE weight) also
+        // matches hybrid-model lookups that are NOT the token path: qwen4exp's per-layer (PLE)
+        // embedding gather indexes per_layer_token_embd.weight with a conv_kernel*n_tokens row
+        // list, and clamping THAT to n_tokens starved the gather -- [1,1,T,128] against a
+        // Reshape target [1,1,T,2048], a hard shape-infer death on every qwen4exp OV graph
+        // (2026-12-27 target incident, root-caused via translate-time probes). llama names the
+        // token tensor "inp_tokens" at its single construction site (cb in llama-graph.cpp
+        // build_inp_tokens; gemma4-assistant likewise), and the engine already keys on names
+        // elsewhere ("attn_inp_k_idxs", "attn_mask", "token_len_per_seq"). Require the name:
+        // unnamed look-alike leaves stay generic inputs bound at their natural size, which is
+        // exactly what their downstream arithmetic (and the bind path) needs.
+        return op->op == GGML_OP_GET_ROWS && tensor == op->src[1] && op->src[0]->op == GGML_OP_NONE &&
+               tensor->name != nullptr && std::strcmp(tensor->name, "inp_tokens") == 0;
     }
 
     static bool is_inp_pos(const ggml_tensor * tensor, const ggml_tensor * op) {

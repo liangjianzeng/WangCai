@@ -224,6 +224,11 @@ std::vector<T> pad_input(const ggml_tensor * tensor, size_t padded_rows, size_t 
 
 const ggml_tensor * get_inp_pos_tensor(struct ggml_cgraph * cgraph);
 
+// Returns nullptr instead of throwing for ropeless graph fragments (2026-12-27 World-A fix for
+// qwen4exp): the scheduler hands the OV backend a linear-attention/SSM subgraph that contains no
+// ROPE node at all, so no position tensor exists and none is required by those nodes.
+const ggml_tensor * try_get_inp_pos_tensor(struct ggml_cgraph * cgraph);
+
 int64_t get_inp_pos_n_tokens(struct ggml_cgraph * cgraph, const ggml_tensor * inp_pos);
 
 bool get_is_prefill(struct ggml_cgraph * cgraph, const ggml_tensor * inp_pos);

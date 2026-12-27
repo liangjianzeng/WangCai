@@ -587,6 +587,34 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
 - **速度定谳**：单发 16k 针实测 10.5 min（pp 26.8 t/s＝dev 275HX 的 ~1/3）——2.5h 为整段 ETA 非单发；
   228V CPU pp/RSS 数据本身入 §7.4 CPU 臂。**用户甲案（12:55）＝冻结配方原样跑完，无砍量。**
 
+### 228V 施工 —— H12 乙案开战：引擎调试四刀＋needle 12/12（2026-12-27 下午①）：
+- **批文**：用户「先乙吧」（13:50）＝授权施工侧就地调试甲界引擎（越施工界特批）。
+- **刀 1–3（inp_pos 三连）**：ropeless hybrid 子图（124 节点零 ROPE）无位置张量可寻⇒`try_get_inp_pos_tensor`
+  nullptr 容忍＋`inp_tokens` 叶回退取 token 数＋注意力缺失碎片 `prefill_chunk_size` 的 null-deref AV 修复；
+  **刀 4**：zero-token 免编译守卫扩面（cacheless 碎片 input_len==−1 绕过原守卫→NPU 0xC0000409 fastfail，
+  代码注释自证毒路径）。P2 首次活过编译期（exit 0／14 min／alloc 轮询在册），败相降级为 Compute error 0 tokens。
+- **刀 5＝根因刀**：translate 探针实锤 `is_inp_tok`（纯结构谓词）误捕 qwen4exp PLE gather
+  （`per_layer_token_embd` 128 宽、索引表=conv核×T）→参数形状被钳到 token 数→gather 饿死→
+  `Reshape [1,1,T,128]→[1,1,T,2048]` shape-infer 死。修＝谓词加 `"inp_tokens"` 名称判定
+  （llama-graph.cpp:2671 唯一命名点；引擎自身已有名称判定先例）。消费点六站全审计后仅钳形/绑定两站需窄化。
+- **作业大坑（坑谱入档）**：本构建树 ninja depslog `#deps 0`＝**头文件改动对增量编译不可见**；
+  纪律＝凡改 header 必 touch 部署目录全部 cpp（65 文件/67 边全量重编）并以 dll mtime＋EXITCODE＋error C 三判据验货。
+- **B5 捷报**：needle **12/12 verbatim 全中**（含 31k_middle）；golden/PPL 排队。
+- **换锚预告**：overlay 字节已变（utils.{h,cpp}＋ggml-decoder.h＋get_rows.cpp 探针[将摘]）⇒旧锚 17d5a7e6… 作废，
+  新锚待去探针版 P2 全绿时按 fingerprint `overlay_files_digest` 登记；此前 B3 全部记录维持无凭。
+
+### 228V 施工 —— H12 乙案结案：纯 NPU 不可行判定＋探针摘净（2026-12-27 下午②）：
+- **判定**：qwen4exp 原始 IQ3_XXS 纯 NPU 在当前生态下**不可行**，且此为仓内既有调研早已定案的事实
+  （方案 §27 IQ 提取缺失＋NPU 静态约束；qwen35 GDN opset 缺陷单；GDN 等上游 PR 35917；coverage 矩阵
+  ssm_core/BF16/QSA 三族留 GPU；异构图不假设）。乙案五刀在调一个已判死的闸门＝方向性错误，认错入台账。
+- **保留资产**：五刀真修复入树（utils.{h,cpp}＋ggml-decoder.h）——ropeless 子图 nullptr 容忍、zero-token
+  免编译守卫、is_inp_tok 名称判定（对任何后续 NPU/排障形态通用）。六处临时探针全摘（残留自检=0），
+  干净构建绿（dll 17:30:55）。
+- **挂起与索还**：B3/B4 NPU/GPU 臂标红挂起；H12 转甲界索还（上游 PR 35917＋228V 驱动 era 核查＝
+  VCL 是否含 GatedDeltaNet opset，dev 机新驱动先例在册）。
+- **纪律**：调试前必查仓内既有可行性判决；禁对已判死闸门烧机。qwen3.6＝机上无文件、仓内零调研，
+  对照/换靶仅用户点单后启动。
+
 ### 调研 —— OV 2026.5/Day-0 能力集与 WangCai 2.0 共性（2026-12-26，用户规格）：
 - **`docs/调研_OV2026.5_Day0能力_与WangCai2.0共性_2026-12-26.md`**（新增）：用户规格外部
   能力集逐条核实（9 行判定表）。关键数字：**40.4 GB＝Day-0 IR 仓 revision 直和**

@@ -1857,7 +1857,9 @@ enum ggml_status ov_graph_compute_static(ggml_cgraph * cgraph, const std::shared
     std::shared_ptr<ov::InferRequest> infer_request;
     ModelParams m_params;
     ComputeParams c_params;
-    const auto * inp_pos_early = get_inp_pos_tensor(cgraph);
+    // Ropeless fragments (qwen4exp linear-attention/SSM subgraphs) legitimately carry no ROPE
+    // node; token count falls back to the inp_tokens leaf (see get_inp_pos_n_tokens).
+    const auto * inp_pos_early = try_get_inp_pos_tensor(cgraph);
     const bool is_prefill_early = get_is_prefill(cgraph, inp_pos_early);
     std::tie(m_params, c_params) = GgmlOvDecoder::compute_llm_params(cgraph, is_static, is_prefill_early);
 
@@ -1897,25 +1899,23 @@ enum ggml_status ov_graph_compute_static(ggml_cgraph * cgraph, const std::shared
     // executing anything. This keeps the resident inventory identical to the bench flow
     // (prefill + one lazily compiled decode-level graph), which is what fits the 4B budget
     // at chunk256.
-    if (is_static && !no_kv_cache && !is_prefill && c_params.attention_size_raw <= 0) {
+    // Cacheless recurrent fragments (qwen4exp linear-attention/SSM subgraphs: no attention at
+    // all, input_len stays -1) were not covered by the attention-shaped clause above and took
+    // the poisoned zero-token compile path -- a hard 0xC0000409 mid-compile on NPU (2026-12-27
+    // target incident). Token count (rope or inp_tokens-leaf fallback) says it directly: zero
+    // tokens means zero work for ANY graph.
+    const int64_t n_tokens_early = get_inp_pos_n_tokens(cgraph, inp_pos_early);
+    if (is_static && !is_prefill &&
+        ((n_tokens_early <= 0) || (!no_kv_cache && c_params.attention_size_raw <= 0))) {
         return GGML_STATUS_SUCCESS;
     }
     if (m_params.n_heads_kv == -1) {
-        prefill_chunk_size = inp_pos->ne[0];
-        // Multi-plane position tables (mtmd vision encoder, IMROPE/VISION/MROPE) pack the 4
-        // planes INTO ne[0]: the chunk is the per-plane token count, not the raw length. The
-        // decoder multiplies the planes back when sizing the positions parameter, so taking
-        // the raw ne[0] double-counted them -- a [1,1,1,12544] parameter on a 784-patch image
-        // (4x3136), [1,3136,1,64] rope tables against [1,784,16,64] data, and the vision
-        // static translation died at shape validation. The audio encoder is unaffected: its
-        // positions are single-plane, so the divisor is 1.
-        for (int i = 0; i < cgraph->n_nodes; i++) {
-            const ggml_tensor * node = cgraph->nodes[i];
-            if (node->op == GGML_OP_ROPE && node->src[1] == inp_pos) {
-                prefill_chunk_size /= GgmlOvDecoder::get_inp_pos_n_planes(node);
-                break;
-            }
-        }
+        // The chunk is the PER-PLANE token count: on the rope path this is exactly
+        // ne[0]/n_planes (mtmd vision / IMROPE stack 4 planes into ne[0]; the divisor keeps
+        // sizing honest); ropeless fragments (qwen4exp linear-attention subgraphs) fall back
+        // to the inp_tokens leaf (see get_inp_pos_n_tokens). AV guard 2026-12-27: this line
+        // used to read inp_pos->ne[0] directly and null-dereferenced on ropeless graphs.
+        prefill_chunk_size = get_inp_pos_n_tokens(cgraph, inp_pos);
     }
     graph_key key(cgraph);
     static const bool cache_enabled = !ggml_openvino_getenv_int("GGML_OPENVINO_DISABLE_CACHE");
@@ -3067,7 +3067,7 @@ void print_output_tensor_info(const std::string & name, const ov::Tensor & tenso
     }
 }
 
-const ggml_tensor * get_inp_pos_tensor(ggml_cgraph * cgraph) {
+static const ggml_tensor * scan_inp_pos(ggml_cgraph * cgraph) {
     for (int i = 0; i < cgraph->n_nodes; ++i) {
         auto * op = cgraph->nodes[i];
         for (int j = 0; j < GGML_MAX_SRC; ++j) {
@@ -3080,11 +3080,52 @@ const ggml_tensor * get_inp_pos_tensor(ggml_cgraph * cgraph) {
             }
         }
     }
-    GGML_LOG_ERROR("get_inp_pos_tensor: inp_pos not found in cgraph");
-    throw std::runtime_error("get_inp_pos_tensor: inp_pos not found in cgraph");
+    return nullptr;
+}
+
+const ggml_tensor * try_get_inp_pos_tensor(ggml_cgraph * cgraph) {
+    return scan_inp_pos(cgraph);
+}
+
+const ggml_tensor * get_inp_pos_tensor(ggml_cgraph * cgraph) {
+    const ggml_tensor * inp_pos = scan_inp_pos(cgraph);
+    if (inp_pos == nullptr) {
+        GGML_LOG_ERROR("get_inp_pos_tensor: inp_pos not found in cgraph");
+        throw std::runtime_error("get_inp_pos_tensor: inp_pos not found in cgraph");
+    }
+    return inp_pos;
+}
+
+// Token-id input leaf (the GET_ROWS embedding lookup). In a ropeless fragment (hybrid-model
+// linear-attention/SSM layers, e.g. qwen4exp) no position tensor reaches the backend at all;
+// this leaf's ne[0] carries exactly the n_tokens that inp_pos would have carried. Prefer the
+// leaf named "inp_tokens" (the main token path); hybrid models may also expose PLE-side
+// token inputs whose lengths differ (per-layer embeddings).
+static const ggml_tensor * get_inp_tokens_leaf(ggml_cgraph * cgraph) {
+    const ggml_tensor * first = nullptr;
+    for (int i = 0; i < cgraph->n_nodes; ++i) {
+        auto * op = cgraph->nodes[i];
+        if (op->src[1] != nullptr && GgmlOvDecoder::is_inp_tok(op->src[1], op)) {
+            if (op->src[1]->name != nullptr && strcmp(op->src[1]->name, "inp_tokens") == 0) {
+                return op->src[1];
+            }
+            if (first == nullptr) {
+                first = op->src[1];
+            }
+        }
+    }
+    return first;
 }
 
 int64_t get_inp_pos_n_tokens(ggml_cgraph * cgraph, const ggml_tensor * inp_pos) {
+    if (inp_pos == nullptr) {
+        const ggml_tensor * inp_tokens = get_inp_tokens_leaf(cgraph);
+        if (inp_tokens == nullptr) {
+            GGML_LOG_ERROR("get_inp_pos_n_tokens: neither inp_pos nor inp_tokens found in cgraph");
+            throw std::runtime_error("get_inp_pos_n_tokens: neither inp_pos nor inp_tokens found in cgraph");
+        }
+        return inp_tokens->ne[0];
+    }
     // IMROPE stacks n_planes (t/h/w/e) position planes into inp_pos, so ne[0] is
     // n_planes * n_tokens. Callers that need a token count must divide the planes out.
     int n_planes = 1;
