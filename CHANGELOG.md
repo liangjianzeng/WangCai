@@ -544,6 +544,22 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
   `{decode() failed:1, MUL_MAT_ID:2400, Compute error:3}`＋`MOE_FALLBACK?,SERVER_COMPUTE_ERROR`
   （MUL_MAT_ID×2400＝MoE 回退旁证，P2 富矿）。`b3_probes` 关键字表同步补词（跑后生效）。
 
+### 228V 施工 —— B3 战果：甲界引擎级拦截（③拱心石 P0 发现，H12 复燃）（2026-12-27 凌晨⑮）：
+- **十九连跑全收口**（`p2probes_full2\verdicts.csv`＋`b3_report.md`）：**19/19 判不可引用**——非探针之过，
+  是**被测引擎死亡**：全部 OV 臂（含 **OV-CPU 插件臂 P3**）现场 `get_inp_pos_tensor: inp_pos not found in
+  cgraph`（utils.cpp:3083 throw）⇒0 token／0.0 t/s，cli exit 仍 0；P13 HETERO⇒`0xC0000409` 快失败＋
+  `is not the selected OpenVINO device`（H7 未批臂，形态登记）。
+- **世界图定谳**：`0001-…npu-adaptation.patch` ＋侧≡甲界（`.clang-format` +侧 sha256 复算＝`1c43a8e8`
+  命中）；manifest（乙界）值在仓内**无处存在**（补丁/overlay/src 参考件三候选全否）⇒乙界＝mk_overlay 当时
+  dev 工作区的孤儿快照。dev-era ref-run 24 连跑全绿＋defect 档案真实 NPU 编译行号＝**活引擎≠甲界**旁证；
+  官方 b13718＝Vulkan-only，**不能充当乙界对照**。
+- **三道防线全部执勤，零假阳性**：P-14 指纹六道门＋overlay digest 锚＋report 现场重扫（Compute error
+  假零缺口当场补）。
+- **H12 升级复燃（待拍板）**：**甲（推荐）＝向 dev-3720 索还乙界工作区重出 overlay（唯一活体候选）**；
+  乙＝授权施工侧就地调试甲界 inp_pos（引擎改动，越施工界需特批）；丙＝装官方含 OV 构建作对照（基础设施）。
+- 次级待办（活引擎到手复跑时一并）：`using device` 日志行缺失成因、alloc poller 成功 run 复验、
+  DUMP_IR xml 落点核（T2）。
+
 ### 调研 —— OV 2026.5/Day-0 能力集与 WangCai 2.0 共性（2026-12-26，用户规格）：
 - **`docs/调研_OV2026.5_Day0能力_与WangCai2.0共性_2026-12-26.md`**（新增）：用户规格外部
   能力集逐条核实（9 行判定表）。关键数字：**40.4 GB＝Day-0 IR 仓 revision 直和**
