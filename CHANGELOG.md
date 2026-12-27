@@ -10,6 +10,15 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
 
 此处累积已入库、随下一版发布的改动。
 
+### 228V 施工 —— P2/npu 单探针（五刀终版新锚）：翻译通过，NPU 编译段 0xC0000409 fastfail（2026-12-27 晚间⑤）
+
+- **执行**：`b3_probes.ps1 -Probes P2 -OutRoot p2probes_k5`（P2/npu 本就 Purge 无缓存、不设 CACHE_DIR，无需改 env；新锚 `overlay_files_digest=03137b80…`）。
+- **结果**：`exit=-1073740791`（0xC0000409 / ucrtbase off 0xa527e，与 14:17/14:40/16:46 同偏移），run.log/run.err 0 字节，start→crash 15.5 s；devline=false、alloc_peak=0（跨进程侧车恒 0，不可判）。
+- **定位（-lv 3，804 KB err）**：0.297 s `using device OPENVINO2 (NPU)` → 9.96–10.84 s `resolve_fused_ops` 三警告（HC pre/post、top-k mask 落 CPU）→ 11.37 s `init: llama threadpool init` → 11.37–11.54 s 翻译警告 `indexer_score/indexer_top_k` ×40 层 → 静默 3.3 s → 14.8 s fastfail；**无 ov::Exception / Compute error / [vpux-compiler]** ⇒ 死在 `core.compile_model(NPU)` 段（utils.cpp:2190/1618）。
+- **意义**：刀 5 已消除 fix4 的 Reshape `[1,1,27,0]→[1,1,27,4096]` shape-infer 异常（翻译走到 indexer 39 层）；败相推进到 NPU 编译期硬崩（同 defect-npu-qwen35 无缓存 0xC0000409 谱）。P2 仍无可引用判决（未过编译、0 token）。
+- **口径**：非 verbose 下 INFO 被抑制 ⇒ devline 需按 `-lv 3`/verbose 取；晚间④“b3_probes 会踩 weightless”更正为仅 run-npu.ps1 有该问题。
+
+
 ### 228V 施工 —— 金丝雀阳性对照：LFM3-1.7B 纯 NPU 在 228V 跑通（2026-12-27 晚间④）
 
 - **背景**：dev-3720 不可用（用户裁定），H12 甲索还作废；不再依赖 dev 引擎，用仓内既有阳性模型单独标定 228V 的 NPU 栈。
