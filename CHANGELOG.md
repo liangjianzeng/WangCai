@@ -402,6 +402,19 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
 - **坑谱入档**：VS 静默装的参数合法性以 `dd_installer` 日志为准绳——**bootstrapper 接受的参数
   ≠ setup.exe 接受的参数**（新版客户端删掉了 `--installationPath` 别名与 `--log`）。
 
+### 228V 施工 —— UAC 被点「否」待定性；等待期三件预检＋B3→B6 汇总器（2026-12-27 上午②）：
+- **态势**：第二张 UAC 被取消（用户侧），安装未启动、无残留；待拍板 **甲=重发／乙=手动以管理员跑
+  `vsbt_install2.bat`（推荐）／丙=收回 H6**。守夜 job 在岗（12h），真装即自动接棒。
+- **预检两件 ✅**：`configure.ps1`/`build.ps1` 的 vcvars 全走 **vswhere 动态定位** ⇒ D 盘装机自动
+  适配（排除新人类门）；`build.ps1 -Target` 参数实文核验（逗号串防呆已在，六 target 配方安全）。
+- **B3→B6 自动汇总器 ✅**（`b3_report.ps1`）：verdicts.csv 逐行过 **P-14 指纹六道门**
+  （combo／cli bless／model／exit／devline／NPU alloc>0）⇒ citable 判定；12 关键字→P2 决策表
+  列旗标（ABORT/MOE_ABORT?/MOE_FALLBACK?/GDN_ARGS:MANUAL/FA_NO_SDPA/U4_IQ_FAIL…）；DUMP_IR
+  现场联动 `ir_check.py`（P10/P11 判读入旗标）；unsupported 行**照录不概括**。**自检双向全绿**：
+  官方件 smoke 行⇒`NO(cli_not_blessed;no_devline)`、合成 blessed 形状 NPU 行⇒YES。
+- **自检逮住"自满足门"bug**：cli bless 原为全文 `-match 'abb76ab'`——**combo 行本身含 `xabb76abx`
+  会自我满足**，判据收窄到 `cli_version=` 单行。与 B6 骨架"判读规则改动＝人类门"同纪律留档。
+
 ### 调研 —— OV 2026.5/Day-0 能力集与 WangCai 2.0 共性（2026-12-26，用户规格）：
 - **`docs/调研_OV2026.5_Day0能力_与WangCai2.0共性_2026-12-26.md`**（新增）：用户规格外部
   能力集逐条核实（9 行判定表）。关键数字：**40.4 GB＝Day-0 IR 仓 revision 直和**
