@@ -519,6 +519,23 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
 - **甲界锚定值登记**：`17d5a7e68d772a4c898a0e59d8fe4d7c4d6ffc57686c55c6896662889366b946`（H12 收口后
   按最终 overlay 状态重算并登记，作为 B3/B4 全部证据的修订版锚）。
 
+### 228V 施工 —— B2a 部署完整性大案：97 号缺件＋第三复制漂移＋ninja 静默 no-op（2026-12-27 凌晨⑬）：
+- **引爆点**：B3 首跑全数秒败 `unknown pre-tokenizer type: 'qwen4'`——不是模型问题，是**我们自己的部署缺件**。
+- **①97 号缺件**：`patches/README.md` 白纸黑字「overlay＝96 后端件＋1 词表件（`src/llama-vocab.cpp`，
+  qwen4 pre-tokenizer 别名，dev 12-26 已实证修复＝`docs/证据_qwen4词表_2026-12-26.md`）」，但 B2a 按
+  「src/ggml-openvino 96 文件对账」部署，**漏掉第 97 件**⇒钉住树无法给靶模型分词。blessed
+  `restore_overlay`（遍历 manifest 97 条）必拦此类＝哈希门价值实证。
+- **②第三复制漂移**：重部署时 `ggml-openvino-extra.cpp` 显形 deployed＝`src/ggml-openvino` 版
+  （009006e0/41123 B）≠ overlay 目录＝manifest（efb1a076/40875 B）⇒**H12 案「三复制全等」表述勘误**：
+  `src/ggml-openvino` 对该文件自漂移（1/97 out），其余 95 件三方一致。
+- **③ninja 静默 no-op 坑谱**：首轮 rebuild「ok=True」实为零编译——`Copy-Item` **保留源 mtime**
+  （12-26 17:36）早于 obj，ninja 判 up-to-date（全部 DLL mtime 停 09:08 实锤）；touch 后重跑真编译
+  （llama.dll 09:55）。**坑谱入档：任何"复制源→增量构建"链路必须 touch 或用 blessed restore 语义。**
+- **④修复实证**：postverify 97/97≡overlay 目录＋qwen4 别名在位＋模型加载 smoke ok=True（15.5 GB mmap
+  ＋qwen4 分词通过，3′47″）。**⑤B1 复采**：version 逐字不变；list-devices 仅 `free` 活读漂移
+  （17888→19060，total 不变）⇒模板照录更新＋「total 为准」新注。**⑥B3 已用修正后二进制重跑**
+  （`p2probes_full2`）。B2a 行勘误留痕不抹。
+
 ### 调研 —— OV 2026.5/Day-0 能力集与 WangCai 2.0 共性（2026-12-26，用户规格）：
 - **`docs/调研_OV2026.5_Day0能力_与WangCai2.0共性_2026-12-26.md`**（新增）：用户规格外部
   能力集逐条核实（9 行判定表）。关键数字：**40.4 GB＝Day-0 IR 仓 revision 直和**
