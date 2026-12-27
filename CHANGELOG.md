@@ -491,6 +491,24 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
   `OPENVINO_LIB_PATHS`，与 chain2 smoke 同款 PATH ⇒ 19 连跑无 DLL-not-found 风险。
 - 构建心跳：gate2 编译推进（208 obj、cl×9、无错误行）。
 
+### 228V 施工 —— gate2 六 exe 收口＋B1 金矿入档；gate3 哈希门挖出 H12 大案＋H13 新门（2026-12-27 上午⑪）：
+- **B2b gate2 ✅（09:08:49）**：六 exe 全落地（cli/completion/bench/server/tokenize/perplexity；
+  `unicode-data.cpp` 慢 TU 收官后链接段约 20 分钟；UI/HF 资产下载超时＝`build.ps1` L75 自证良性噪音）。
+- **B1 金矿四发全中**（原文逐字入 `docs/证据_P0枚举记录模板_2026-12-26.md` 228V 列，存档
+  `D:\MyLLM\bench\b1\`）：`version: 0.8.0-dev (build 11988, commit abb76ab38)`＋MSVC 19.44.35230；
+  `OPENVINO2 = Intel(R) AI Boost (NPU 4000)`（16384 MiB＝§7.4 分母复核）；CPU 32408/iGPU 22702 MiB；
+  **OPENVINO3 不存在＝H9 实锤**。新例：**build 号＝克隆深度 artifacts，commit 为唯一准绳**。
+- **gate3 哈希门大案（H12 升级案，⬜ 待拍板）**：blessed `restore_overlay` L29 首条即 throw，我初判
+  「单文件钉错」**系误判**（throw-on-first 假象——D 留痕不抹）；自书**全量审计**（79/97 条不符，全落
+  `ggml/src/ggml-openvino/**`；审计异常即拒绝拷贝＝零污染，`b2b3\audit.txt` 在册）⇒三方比对
+  **patches/overlay ≡ src/ggml-openvino ≡ deployed 全等（甲界）vs manifest 孤儿（乙界，CR=0 已排除
+  行尾因素）**；`mk_overlay.ps1` hash 的是当时工作区⇒定罪＝**manifest 滞后于 dev 0b0009d 波次编辑**。
+  **甲（推荐）＝靶机重跑 blessed mk_overlay 再生＋verify_overlay 全链复跑（配 H9 甲）**；乙＝dev-3720
+  侧重出 push；丙＝特例放行（毁哈希门，拒）。
+- **H13 新门（产品级）**：OV 报 `(NPU 4000)`→`npu-adaptation.md` L42 误落 **ultra3（Panther Lake）**档，
+  实物 ultra2（LNL）——该文档 L46-47 自警的"错误世代比 unknown 危险"在 228V 真实化；dart 侧改动＝
+  人类门，bench 侧免疫（运行时 `AI Boost` 匹配）。
+
 ### 调研 —— OV 2026.5/Day-0 能力集与 WangCai 2.0 共性（2026-12-26，用户规格）：
 - **`docs/调研_OV2026.5_Day0能力_与WangCai2.0共性_2026-12-26.md`**（新增）：用户规格外部
   能力集逐条核实（9 行判定表）。关键数字：**40.4 GB＝Day-0 IR 仓 revision 直和**
