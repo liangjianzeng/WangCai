@@ -459,6 +459,22 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
   并给出 `OPENVINO`/`AI Boost` 行存在性判定（对应模板"OV 列空缺＝P0 未完成"规程第 4 条）。
   B2b PASS 后 B1 采集＝一键，原文再手工贴入 `docs/证据_P0枚举记录模板_2026-12-26.md` 228V 列。
 
+### 228V 施工 —— H6 收口；双雷区当场定罪（PS5.1 stderr 炸 blessed configure ＋ ov 漏拷 runtime）（2026-12-27 凌晨⑧）：
+- **装机 ✅**：`vsbt2.exit` **EXIT 0（08:34:33）**；BuildTools 3431 MB、`cl.exe`×4，
++  **MSVC 19.44.35230＝dev-3720 模板同工具集**（golden combo 同构利好）。守夜 job 自动接棒首跑即阵亡——
++  这正是它的取证价值。
++- **雷区 A＝blessed 真 bug（新人类门 H11）**：首跑死于 `configure.ps1:88` NativeCommandError——
++  **L88 `cmd.exe /c "$bat"` 缺 build.ps1 L54–56 作者自家"cmd 文件重定向"idiom**（build.ps1 注释
++  自证已知此类坑），**PS5.1＋EAP=Stop 把 cmake 首行 stderr 变终止错误**；靶机无 pwsh7。
++  **H11 甲案（推荐）＝L88 一行对齐 build.ps1 L56 型**；乙案装 pwsh7（又一 UAC，不推荐）。
++  **过渡已上线**：`b2b_chain2.ps1` bat 级等价执行——flag 逐字照抄 blessed 并注行号谱系、
++  vswhere 同款解析、gate3 语义判据走 H9 丙案精神、**blessed 零改动**。
++- **雷区 B＝B2 部署坑**：configure 死于 `OpenVINOTargets.cmake:135`（Debug onnx 导入库不存在）——
++  仓内 `ov/` **只拷了 `openvino` 扁平行、`runtime` 子树（814 MB）整个漏掉**（zip 哈希对≠部署全；
++  dev-3720 是 openvino＋runtime 双全布局）。robocopy 补齐＋双 onnx lib 实核到位。
++- **战况**：chain2 重发 → GATE0 OK（vswhere 命中 D 盘工具集）→ **GATE1 configure PASS
++  （08:48:17，build.ninja 在位）** → GATE2 六 target 构建中（cl×10 并行；job `pwsh-6c00ffaa34054f0f`）。
+
 ### 调研 —— OV 2026.5/Day-0 能力集与 WangCai 2.0 共性（2026-12-26，用户规格）：
 - **`docs/调研_OV2026.5_Day0能力_与WangCai2.0共性_2026-12-26.md`**（新增）：用户规格外部
   能力集逐条核实（9 行判定表）。关键数字：**40.4 GB＝Day-0 IR 仓 revision 直和**
