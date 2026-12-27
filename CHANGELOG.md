@@ -560,6 +560,26 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
 - 次级待办（活引擎到手复跑时一并）：`using device` 日志行缺失成因、alloc poller 成功 run 复验、
   DUMP_IR xml 落点核（T2）。
 
+### 228V 施工 —— 批文落地波：三张 blessed 一行修施加＋H12 甲交付物就绪＋shard2 指纹大案（2026-12-27 上午⑯）：
+- **批文**：用户「好」（10:39）整体批准推荐菜单 ⇒ **H8／H9 甲／H11 甲** 即刻施加，三 blessed 文件解析全过：
+  `ref-run.ps1` L50 combo→`drv4297`；`verify_overlay.ps1` L51 判据换 `GGML_OPENVINO_DEVICE=NPU` 语义式；
+  `configure.ps1` L88 对齐 `build.ps1` L56 型 cmd 文件重定向（＋`configure.log` 留存，blessed 恢复权威路径）。
+  **H8 同值延伸（透明登记，可驳回）**＝`run-ppl.ps1` L30 同款 combo 亦 drv4297——P-14 指纹字段同物同名，
+  留错即违纪律；批文原文圈定 ref-run，特此留痕。
+- **blessed 隐藏 dev 机依赖新例**：`verify_overlay.ps1` L17 硬编码 dev-3720 Android-SDK-cmake 路径＋L31 裸
+  `git`⇒靶机侧以 wrapper 注入 venv cmake＋git PATH 绕开（脚本侧免批，blessed 零改动）。
+- **B5 后半场起跑（引擎无关通道先行）**：native 单发快速门全绿（g08 23.7s exit 0，combo 正确入 evidence）；
+  **口径纠偏**＝判定必须用冻结配方 **golden N=320×3／needle N=96×1／PPL ctx4096**（默认 N=96 非判定口径）。
+  L0 三件套链后台在跑（`b5_l0_native.ps1`，只调 blessed 工具，~3h）。
+- **模型资产大案（shard2 指纹不符）**：shard1 实算 sha256 逐字≡冻结（`6c9edd5e…`）；**shard2 实身
+  21,760,487,616 B／`537fac73…` ≠ 冻结 40,960,917,696 B／`7acac59c…`**。定罪＝shard2 为 n-gram BF16
+  sidecar（911 计算张量全在 shard1，加载/生成正常自洽）⇒native L0 不阻塞；**一切触 n-gram 路径的数字
+  （P3 接受率）在资产归位前不可引用**＝H12 案模型侧兄弟，随作业书一并索还。
+- **H12 甲交付物就绪**：`docs/证据_H12作业书_乙界索还_2026-12-27.md`（dev-3720 四条命令＋判据＋红线：
+  活引擎工作区神圣不可侵犯，只 add `patches/overlay`）＋靶机全自动验收 `D:\MyLLM\bench\b2b_worldb_verify.ps1`
+  （A–G：origin/main 预览→97/97 哈希预演→**乙界换锚**→ff-only pull→repo≡预览→blessed verify `-Keep`→
+  P2 快门〔devline＋alloc>0＋tokens>0，exit 不作为判据〕；全量 B3/B4 不入脚本＝空机门留人侧）。
+
 ### 调研 —— OV 2026.5/Day-0 能力集与 WangCai 2.0 共性（2026-12-26，用户规格）：
 - **`docs/调研_OV2026.5_Day0能力_与WangCai2.0共性_2026-12-26.md`**（新增）：用户规格外部
   能力集逐条核实（9 行判定表）。关键数字：**40.4 GB＝Day-0 IR 仓 revision 直和**

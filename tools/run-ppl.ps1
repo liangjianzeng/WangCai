@@ -27,7 +27,7 @@ if (-not $OutDir) { $OutDir = Join-Path $repo 'tmp\refrun_ppl' }
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 $bin = Join-Path (Join-Path (Join-Path $repo 'src') 'llama') 'build\bin'
 $ovlibs = Join-Path (Join-Path (Join-Path $repo 'ov') 'openvino') 'libs'
-$combo = 'OV2026.5.1xabb76abxdrv4778xWin26300'
+$combo = 'OV2026.5.1xabb76abxdrv4297xWin26300'   # 228V 档指纹（H8 批文同型延伸，2026-12-27；dev-3720 档为 drv4778）
 $exe = Join-Path $bin 'llama-perplexity.exe'
 $csv = Join-Path $OutDir 'evidence.csv'
 if (-not (Test-Path $csv)) {

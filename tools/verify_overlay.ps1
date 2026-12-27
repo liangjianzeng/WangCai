@@ -48,7 +48,9 @@ $ErrorActionPreference = 'Continue'   # native stderr is data here (version bann
 $ver = & (Join-Path $bin 'llama-cli.exe') --version 2>&1 | Out-String
 $dev = & (Join-Path $bin 'llama-cli.exe') --list-devices 2>&1 | Out-String
 $ErrorActionPreference = 'Stop'
-$pass = ($ver -match 'abb76ab') -and ($dev -match 'OPENVINO0') -and ($dev -match 'OPENVINO3')
+# Semantic NPU check, not index: engine registers "OPENVINO"+index over physical devices
+# (ggml-openvino.cpp:1983-1987), so target SKUs with fewer devices never yield OPENVINO3 (H9, 2026-12-27).
+$pass = ($ver -match 'abb76ab') -and ($dev -match 'OPENVINO0') -and ($dev -match 'GGML_OPENVINO_DEVICE=NPU')
 foreach ($t in 'llama-cli.exe','llama-completion.exe','llama-bench.exe','llama-server.exe') {
     $ok = Test-Path (Join-Path $bin $t)
     Write-Host ("target {0}: {1}" -f $t, $(if ($ok) { 'OK' } else { 'MISSING' }))

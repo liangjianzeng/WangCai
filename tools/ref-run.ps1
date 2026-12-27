@@ -1,4 +1,4 @@
-﻿<#
+<#
     ref-run.ps1 - frozen reference harness for the pre-228V CPU/HF reference side (§16.3-3, §9).
 
     Runs one or more arms over golden/needle prompt files with temp=0 and a fixed seed,
@@ -47,7 +47,7 @@ if (-not $PromptFiles.Count) {
 
 $ovlibs = Join-Path (Join-Path $repo 'ov') 'openvino' | Join-Path -ChildPath 'libs'
 $env:PATH = "$bin;$ovlibs;" + $env:PATH
-$combo = 'OV2026.5.1xabb76abxdrv4778xWin26300'   # golden combo 指纹（§16.4）；枚举面见证据_P0枚举记录模板
+$combo = 'OV2026.5.1xabb76abxdrv4297xWin26300'   # golden combo 指纹（§16.4）；枚举面见证据_P0枚举记录模板（228V 档 drv4297，H8 批于 2026-12-27）
 
 function Invoke-Arm($arm) {
     Get-ChildItem 'Env:GGML_OPENVINO_*' | ForEach-Object { Remove-Item "Env:$($_.Name)" }

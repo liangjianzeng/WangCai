@@ -85,7 +85,10 @@ if ($onWindows) {
         "cmake -S `"$LlamaDir`" -B `"$build`" -G Ninja $cmakeArgs || exit /b 1"
         'echo EXITCODE=0'
     ) | Where-Object { $_ -ne '' } | Set-Content -Path $bat -Encoding ASCII
-    cmd.exe /c "`"$bat`""
+    # Redirect inside cmd, not through PowerShell: under PS 5.1 + EAP=Stop the first stderr line from
+    # cmake becomes a terminating NativeCommandError before the exit-code check runs (2026-12-27 target
+    # incident). Same idiom as build.ps1 L54-56; the log file also keeps full cmake text unparsed.
+    cmd.exe /c "`"$bat`" > `"$(Join-Path $tmp 'configure.log')`" 2>&1"
 }
 else {
     $sh = Join-Path $tmp 'configure.sh'
