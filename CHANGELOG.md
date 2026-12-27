@@ -536,6 +536,14 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
   （17888→19060，total 不变）⇒模板照录更新＋「total 为准」新注。**⑥B3 已用修正后二进制重跑**
   （`p2probes_full2`）。B2a 行勘误留痕不抹。
 
+### 228V 施工 —— B3 战况：hits 权威化加固（判据缺口当场定罪）（2026-12-27 上午⑭）：
+- 10/19 完成全 exit=0，但 P1_M2 server 现场含**真 `Compute error`×3**——runner 12 关键字表不含该词⇒hits
+  假零＝**判据缺口**（exit=0≠行为正常）。
+- 加固＝`b3_report` **弃 runner hits 列，直扫现场日志重算 15 关键字**（新增 Compute error／
+  `decode() failed`／exiting due to；旗标 SERVER_COMPUTE_ERROR／EARLY_EXIT）；真实现场实测 P1/M2⇒
+  `{decode() failed:1, MUL_MAT_ID:2400, Compute error:3}`＋`MOE_FALLBACK?,SERVER_COMPUTE_ERROR`
+  （MUL_MAT_ID×2400＝MoE 回退旁证，P2 富矿）。`b3_probes` 关键字表同步补词（跑后生效）。
+
 ### 调研 —— OV 2026.5/Day-0 能力集与 WangCai 2.0 共性（2026-12-26，用户规格）：
 - **`docs/调研_OV2026.5_Day0能力_与WangCai2.0共性_2026-12-26.md`**（新增）：用户规格外部
   能力集逐条核实（9 行判定表）。关键数字：**40.4 GB＝Day-0 IR 仓 revision 直和**
