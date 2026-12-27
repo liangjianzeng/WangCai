@@ -572,9 +572,11 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
   **口径纠偏**＝判定必须用冻结配方 **golden N=320×3／needle N=96×1／PPL ctx4096**（默认 N=96 非判定口径）。
   L0 三件套链后台在跑（`b5_l0_native.ps1`，只调 blessed 工具，~3h）。
 - **模型资产大案（shard2 指纹不符）**：shard1 实算 sha256 逐字≡冻结（`6c9edd5e…`）；**shard2 实身
-  21,760,487,616 B／`537fac73…` ≠ 冻结 40,960,917,696 B／`7acac59c…`**。定罪＝shard2 为 n-gram BF16
-  sidecar（911 计算张量全在 shard1，加载/生成正常自洽）⇒native L0 不阻塞；**一切触 n-gram 路径的数字
-  （P3 接受率）在资产归位前不可引用**＝H12 案模型侧兄弟，随作业书一并索还。
+  21,760,487,616 B／`537fac73…` ≠ 冻结 40,960,917,696 B／`7acac59c…`**。
+  〔2026-12-27 19:30 勘误〕**实身即 n-gram Q8_0 档**（用户 2026-12-26 终裁「只用 Q8_0」；交接书 §2／
+  CHANGELOG 行169／方案 §15.3 硬链即 Q8_0）——**非资产异常、非 BF16 sidecar**（40,960,917,696 B／
+  `7acac59c…` 是 BF16 且按终裁不落地靶机）；911 计算张量全在 shard1 属实，native L0 不读之；
+  **P3 接受率矩阵误阻塞解除**（Q8_0 已就位）。
 - **H12 甲交付物就绪**：`docs/证据_H12作业书_乙界索还_2026-12-27.md`（dev-3720 四条命令＋判据＋红线：
   活引擎工作区神圣不可侵犯，只 add `patches/overlay`）＋靶机全自动验收 `D:\MyLLM\bench\b2b_worldb_verify.ps1`
   （A–G：origin/main 预览→97/97 哈希预演→**乙界换锚**→ff-only pull→repo≡预览→blessed verify `-Keep`→
@@ -614,6 +616,28 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
   VCL 是否含 GatedDeltaNet opset，dev 机新驱动先例在册）。
 - **纪律**：调试前必查仓内既有可行性判决；禁对已判死闸门烧机。qwen3.6＝机上无文件、仓内零调研，
   对照/换靶仅用户点单后启动。
+
+### 228V 施工 —— 结案复核与分层纠偏：回归 GPU+NPU 主线（2026-12-27 傍晚③）：
+- **命题纠偏**：下午②「纯 NPU 不可行」判的是方案 **§2.0 行27 对照路线**（纯 NPU/OV 全模型＝不推荐/当前
+  不可直接加载），**非任务主线**——主线＝**§2.0 行30–32「Vulkan GPU base＋OpenVINO NPU verify」双视图
+  verify-only**（§6.2/§6.3：NPU 只跑 trunk 转换视图，专家留 GPU）；§8 P2 决策表「GDN/HC/QSA 任一不过→L0」
+  是**靶机实测后的落点**，不是开工前判决。
+- **四件「铁证」重归类**：方案无 §27→实为 §2.0 行27／§13.6 行579（内容真、编号错）；§274→§6.4 行274
+  （旧版半句，§13.5 已把 HETERO 降为探针臂）；**PR 35917 官方标题＝`[GPU] Enable new shape infer for
+  GatedDeltaNet op`（2026-05-19 已合并）＝GPU 门控非 NPU 证据，删**（`docs/证据_u4失败模式_2026-12-26.md`
+  行140 引引擎注释同误，登记待复议）；qwen35 缺陷单系 3720/旧驱动（§13.6 明写不外推靶机）；coverage
+  矩阵＝静态设计输入非实测判决。**补官方一手**：OV 2026.5/2026.5.1 NPU 模型名单无 Qwen4；GenAI
+  notebook「NPU is not supported for this model yet」＋`exclude=["NPU","AUTO"]` 仅证 GenAI 整模型管道，
+  不外推自研子图 verify；DFlash2 仅 CPU/GPU preview。
+- **主线真实状态（分层口径）**：A 级＝§2.0 既有前提（全模型纯 NPU 不可直接加载）；B 级＝GPU+NPU
+  split-verify 主线 **P2 门控尚无靶机实测凭据**（B3 19/19 不可引用、B4 挂起，五刀已修子图交接缺陷
+  但未经 P2 复验）；C 级＝保持开放（驱动/OV 成对升级后复测；H12 甲索还乙界恢复 B3/B4 可引用基线）。
+- **档位预期**：§2.1.2 行99「228V 只是下限靶机……不是瞄准点」＋§6.5 ⇒ 228V 默认档位 **L0（预期命中）**，
+  L1 为上探非承诺。
+- **Step 0 资产固化（零烧机）**：五刀 patch 备份 `D:\MyLLM\bench\b5_five_knives.patch`（3 文件／10,278 B／
+  sha256 `a8304eb5…`，reverse-check 过，防 `mk_overlay.ps1` 重跑冲掉）；旧锚 `17d5a7e6…` 维持作废，
+  新锚待乙界索还后按 P2 绿 run 的 `overlay_files_digest` 重算登记；**下一步＝用户执行 dev-3720 四条
+  命令（作业书 §1）→ 靶机 `b2b_worldb_verify.ps1` A–G**。
 
 ### 调研 —— OV 2026.5/Day-0 能力集与 WangCai 2.0 共性（2026-12-26，用户规格）：
 - **`docs/调研_OV2026.5_Day0能力_与WangCai2.0共性_2026-12-26.md`**（新增）：用户规格外部
