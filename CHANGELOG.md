@@ -450,6 +450,15 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
 - **已知限制登记**：差值两臂皆纯 CPU 后端（无 `-dev`）——NPU 静态 padding 差异未含；预算贴边时
   用组合模式（npu×specngram）复测。属草稿期勘误（骨架当日、无实测回填），D 登记留痕不抹。
 
+### 228V 施工 —— 乙案生效：装机真跑中，B1 采集脚本备妥（2026-12-27 上午⑦）：
+- **08:27 用户手动提权跑 `vsbt_install2.bat`** ⇒ 安装真跑（bootstrapper＋setup＋installer 三进程；
+  `D:\VisualStudio\2022\BuildTools` 已 1671 MB、C 盘包缓存 1804 MB 持续增长＝下载/落盘正常推进，
+  非卡死）；`b2b_watcher2` 信标同步，EXIT 0/3010 出现即自动接棒 `b2b_chain.ps1`（四 gate）。
+- **B1 OV 列一次性采集脚本备妥**（`D:\MyLLM\bench\b1_ov_capture.ps1`，parse 过＋**负测 exit=2**
+  正确拒绝未构建情形）：blessed `llama-cli --version`／`--list-devices` 原文落 `bench\b1\`，
+  并给出 `OPENVINO`/`AI Boost` 行存在性判定（对应模板"OV 列空缺＝P0 未完成"规程第 4 条）。
+  B2b PASS 后 B1 采集＝一键，原文再手工贴入 `docs/证据_P0枚举记录模板_2026-12-26.md` 228V 列。
+
 ### 调研 —— OV 2026.5/Day-0 能力集与 WangCai 2.0 共性（2026-12-26，用户规格）：
 - **`docs/调研_OV2026.5_Day0能力_与WangCai2.0共性_2026-12-26.md`**（新增）：用户规格外部
   能力集逐条核实（9 行判定表）。关键数字：**40.4 GB＝Day-0 IR 仓 revision 直和**
