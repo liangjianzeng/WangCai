@@ -10,6 +10,13 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
 
 此处累积已入库、随下一版发布的改动。
 
+### 228V 施工 —— 回归双视图主线：准入核实＋542 张量 NPU trunk 转换视图物料（2026-12-28 傍晚⑨）
+
+- **准入核实**：模型双 shard 合计 37,298,401,760 B（34.74 GiB）＞ 228V 物理内存 31.65 GiB；此前 P2/NPU 全模型探针属 §2.0 行 27「纯 NPU 对照路线」而非主线双视图；`tools/configure.ps1` 为 `-DGGML_VULKAN=OFF`，`ggml-openvino.cpp` 仅允许单台 OV 设备 offload ⇒ GPU+NPU 必须双上下文（§6.2/§6.3）。
+- **物料落地**：新增 `tools/make_trunk_view.py`（ggml-base.dll 精确反量化/量化，保留 68 项 KV），产出 `trunk_view_L2.gguf`（542 张量，1.784 GB→**2.264 GB / 2.109 GiB**，逐张量 SHA256 542/542 匹配；81 个转换张量 roundtrip max MAE 0.001823）＋manifest；证据档 `docs/证据_NPU_trunk视图物料_2026-12-28.md`。
+- **探针与配置开关**：新增 `tools/npu_trunk_probe.cpp`（独立最小图在 OV CPU 算通、NPU 插件编译失败，因缺 decoder/sched 上下文不作 substrate 判决）；`GGML_OPENVINO_REDUCE_COMPILE_MEM=1` 使 `-c 4096` 全模型探针的 28.3s `bad allocation` 消失、RSS 约 2.27 GB，进入长编译段，HC/QSA translator 仍缺。
+- **纪律**：P2 L0 维持；不再对「原始 IQ3_XXS 全模型跑纯 NPU」烧机；下一步待 H5 人类门做双上下文加载器＋split-verify 编排。
+
 ### 228V 施工 —— 审查核验与止损结案：§8 P2 落 L0，固化静态/分片修复快照（2026-12-28 午间⑦）
 
 - **核验**：只读审查单 H1–H5／M1·M2 属实（目标 288V/388H 与仅 228V 裁定错配、收益双通道无兑现路径、H3 论证链失准、H4 测量链自损、H5 无止损预算）；两处基线已更新——P3/cpu_static 后续 k6x 出 3 token `TheTheThe`（非语义；stock b13718 纯 CPU 同 GGUF 同 prompt 出 `Paris`），c6f/c6g 定位 decode 末 3 个 OV 子图 `static-earlyout ntok=1 asz=-1` 后 CPU MoE `MUL_MAT_ID` 越界（`ggml-cpu.dll+0x3863`）。
