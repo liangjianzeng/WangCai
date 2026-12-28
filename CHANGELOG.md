@@ -10,6 +10,14 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
 
 此处累积已入库、随下一版发布的改动。
 
+### 228V 施工 —— H5 第 2 件方向 A 探针：视图补全 token_embd，崩点未前移，B（trunk-only 图）判定为正解（2026-12-28 傍晚⑬）
+
+- **工具**：新建 `tools/append_view_tensor.py`——向 standalone trunk 视图 verbatim 追加单张量（GGUF v3 布局：追加信息条目＋数据段整体平移＋新张量 32 B 对齐 appended 尾部，序列化相对 offset 无需修补）。
+- **产物**：`trunk_view_L2_h5a.gguf`（3,292,325,696 B，543 张量）；`token_embd.weight` [2048,248320] BF16，payload 1,017,118,720 B，sha256 与源 shard1 逐字节一致。
+- **验证（零烧机）**：`llama-cli -m trunk_view_L2_h5a.gguf --partial-load -fit off -lv 4` —— `loaded meta 543 tensors`（f32 181/q8_0 341/q4_K 20/**bf16 1**）、`OPENVINO0 model buffer 2182.33 MiB`（与傍晚⑫完全一致，token_embd 按 §5.2 留 CPU/GPU 不上 NPU）、新增 `CPU_Mapped 970.00 MiB`、`constructing llama_context` 成功。
+- **崩点未前移**：仍停在 `sched_reserve`→`graph_reserve` 后段错误（exit 139）——`build_inp_embd` 已不炸（tok_embd 非 NULL），但完整图后续仍解引用其余缺失张量的无保护点（候选 `per_layer_tok_embd=NULL` 的 `qwen4exp.cpp:1465`、`ssm_dt`/`ssm_a`/`ssm_conv1d`/`index_k_proj`/`ple_key`）。
+- **判定**：A 只能走一步的预估成立；**B（trunk-only 图构建）是正解**。下一步先补 `per_layer_tok_embd`（n-gram 表）再测一轮，为 B 的切面清单收集证据。落账：`docs/证据_H5双上下文可行性验证_2026-12-28.md` §7、台账 2026-12-28 傍晚⑬。
+
 ### 228V 施工 —— H5 引擎改动：加载器「部分加载」模式，NPU verify 上下文只读 542 张量 trunk 视图（2026-12-28 傍晚⑫）
 
 - **改动**：`llama_model_params`／`common_params` 加 `partial_load` 开关（CLI `--partial-load`，env `LLAMA_ARG_PARTIAL_LOAD`）；`llama-model-loader` 在 partial_load 下对「模型声明但文件缺失」的张量降级为容缺（`check_tensor_dims` required=false、`buft_for_tensor` 返回 nullptr），`done_getting_tensors(partial=true)` 容忍 `n_created < n_tensors`。默认 false，对现有行为零影响。涉及 `llama.h`/`llama-model.cpp`/`llama-model-loader.{h,cpp}`/`llama.cpp`/`llama-quant.cpp`/`common.{h,cpp}`/`arg.cpp` 共 6+ 文件。
