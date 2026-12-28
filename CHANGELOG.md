@@ -14,7 +14,7 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
 
 - **准入核实**：模型双 shard 合计 37,298,401,760 B（34.74 GiB）＞ 228V 物理内存 31.65 GiB；此前 P2/NPU 全模型探针属 §2.0 行 27「纯 NPU 对照路线」而非主线双视图；`tools/configure.ps1` 为 `-DGGML_VULKAN=OFF`，`ggml-openvino.cpp` 仅允许单台 OV 设备 offload ⇒ GPU+NPU 必须双上下文（§6.2/§6.3）。
 - **物料落地**：新增 `tools/make_trunk_view.py`（ggml-base.dll 精确反量化/量化，保留 68 项 KV），产出 `trunk_view_L2.gguf`（542 张量，1.784 GB→**2.264 GB / 2.109 GiB**，逐张量 SHA256 542/542 匹配；81 个转换张量 roundtrip max MAE 0.001823）＋manifest；证据档 `docs/证据_NPU_trunk视图物料_2026-12-28.md`。
-- **探针与配置开关**：新增 `tools/npu_trunk_probe.cpp`（独立最小图在 OV CPU 算通、NPU 插件编译失败，因缺 decoder/sched 上下文不作 substrate 判决）；`GGML_OPENVINO_REDUCE_COMPILE_MEM=1` 使 `-c 4096` 全模型探针的 28.3s `bad allocation` 消失、RSS 约 2.27 GB，进入长编译段，HC/QSA translator 仍缺。
+- **探针与配置开关**：新增 `tools/npu_trunk_probe.cpp`（独立最小图在 OV CPU 算通、NPU 插件编译失败，因缺 decoder/sched 上下文不作 substrate 判决）；`GGML_OPENVINO_REDUCE_COMPILE_MEM=1` 使 `-c 4096` 全模型探针的 28.3s `bad allocation` 消失（早期 RSS 2.27 GB，unsupported 6508 行），但约 20 min 时 RSS 升至 23.50 GB，23m56s 预算上限仍 0 token／编译未收敛，按止损停 ⇒ 只推迟而非消除内存墙，HC/QSA translator 仍缺。
 - **纪律**：P2 L0 维持；不再对「原始 IQ3_XXS 全模型跑纯 NPU」烧机；下一步待 H5 人类门做双上下文加载器＋split-verify 编排。
 
 ### 228V 施工 —— 审查核验与止损结案：§8 P2 落 L0，固化静态/分片修复快照（2026-12-28 午间⑦）
