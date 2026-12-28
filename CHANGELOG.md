@@ -10,6 +10,14 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
 
 此处累积已入库、随下一版发布的改动。
 
+### 228V 施工 —— A 路线第二探针：补 per_layer_tok_embd（n-gram 表），n-gram 懒加载机制实锤，B（trunk-only 图）切面清单钉死（2026-12-28 傍晚⑭）
+
+- **操作**：`tools/append_view_tensor.py` 向 h5a 视图追加 shard2 n-gram Q8_0（[128,160003584]，20,752 MiB）→ `trunk_view_L2_h5b.gguf`（25,052,813,184 B，544 张量）。
+- **n-gram 懒加载机制实锤**：`add: tensor per_layer_token_embd.weight (size = 20752 MiB) lazy read enabled`＋`enabling prefetch`——`TENSOR_READ_LAZY` 路径在真实物料上命中，用户「20G ngram 可懒加载 NVMe」机制级跑通。
+- **内存账**：host 21.21 GiB（CPU_Mapped 970+20752，n-gram 按需换页非全量驻留）＋NPU 2.13 GiB＝23.34 GiB，31.65 GiB 内。
+- **崩点仍未走出图构建**：`max_nodes` 17344→17376→17408 逐次递增（每补一个输入侧张量图多走一段），三轮均停在 `graph_reserve` exit 139；h5b 崩点已深入层内（GDN 递归核 `ssm_dt`/`ssm_a`/`ssm_conv1d` 无保护，`qwen4exp.cpp:1153/1157/1165`）。
+- **A 路线三连探针总结论**：完整图无保护引用面（369 缺失张量×41 层 GDN/MoE/QSA/MTP）远大于输入侧，逐个补不现实且破坏「NPU 只持 trunk」语义；**B（trunk-only 图）是正解**，切面清单已钉死：输入侧 3 张量＋GDN 递归核＋MoE 专家＋QSA indexer＋MTP 块。落账：`docs/证据_H5双上下文可行性验证_2026-12-28.md` §8、台账 2026-12-28 傍晚⑭。
+
 ### 228V 施工 —— H5 第 2 件方向 A 探针：视图补全 token_embd，崩点未前移，B（trunk-only 图）判定为正解（2026-12-28 傍晚⑬）
 
 - **工具**：新建 `tools/append_view_tensor.py`——向 standalone trunk 视图 verbatim 追加单张量（GGUF v3 布局：追加信息条目＋数据段整体平移＋新张量 32 B 对齐 appended 尾部，序列化相对 offset 无需修补）。
