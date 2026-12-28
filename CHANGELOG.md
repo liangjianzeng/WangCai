@@ -10,6 +10,15 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
 
 此处累积已入库、随下一版发布的改动。
 
+### 228V 施工 —— B 报审意见交接单执行：静态闭包审计落地＋B 设计文档三件套②③＋顺手小项（2026-12-28 晚）
+
+- **审查结论承接**：审查端「B 方向过门，B 清单不过门」——A 三连探针证伪合格、「trunk-only 图是正解」成立，但报审「切面清单钉死」只是崩点候选清单，存在闭包缺口与 HC 内在矛盾。本会话按审查建议动作（①静态闭包审计优先、②设计文档三件套、③HC/QSA 合并人类门、④止损预算 1-2 轮评审前不动引擎）执行。
+- **①静态闭包审计（零烧机）**：新建 `tools/static_closure_audit.py`（stdlib，可复跑），枚举 `qwen4exp.cpp` 全部 `model.*` 张量引用 × 542 白名单 × 基座源，100% 覆盖分类。结果：922 个唯一张量引用，542 白名单 **100% 被引用命中**，真缺口 0，白名单缺失面 339（90 已保护＋249 无保护）。产物：`docs/证据_B闭包审计_2026-12-28.md` ＋ `D:/MyLLM/bench/b_closure_audit.csv`。**直接印证审查①「闭包缺口」**——报审 5 族只覆盖引用面一部分，本审计新增发现 26 个未覆盖家族。
+- **②B 设计文档三件套之②③**：新建 `docs/证据_B设计文档_HC矛盾与handoff边界_2026-12-28.md`。HC 矛盾裁决：542 白名单含 HC 权重 0.337 GiB（16.0%）而 `DSV4_HC_PRE` 3600＋`DSV4_HC_POST` 2164 是最大 unsupported 算子族——建议 **a 收缩白名单先行**（81 个 HC 张量移出 NPU 视图，视图 2.109→1.77 GiB），b translator 老路作后续。handoff 边界：B0（输入）/B3（logits）数值等价，B1/B2 中间状态在 trunk-only 语义下是近似；数值等价对拍方案三档（T1 logits 级／T2 层 hidden 级／T3 算子级），建议 B 落地后先跑 T1。
+- **③顺手小项**：`qwen4exp.cpp`（8 处 trunk-only 改动）补进 `patches/overlay/manifest.csv`（35→36 行，overlay 35 条 sha256 校验全过，消除「8 处改动无 overlay 保护」风险）；h5a/h5b（26.4 GiB）标记「探针物料可清理」（H5 证据档 §9）；`_build.bat`/`tools/_build.bat`/`tools/mem_bw_test.cpp` 入库（228V 内存带宽实测 read 90.7 GB/s 证据链）；`nul` 垃圾删除。
+- **④verify_overlay 回归**：configure 阶段被 `reg.exe` 黑名单（vswhere 依赖）＋`CMAKE_MT` 未找到（worktree MSVC 环境不完整）拦截，属环境约束非 overlay 内容问题；**主 build 已验证 8 处改动可编译**（`llama.dll` mtime 与源文件一致，含 40 处 `H5B-MILESTONE` 字符串）。
+- **待人类门**：HC/QSA 处置与 B 评审合并拍板（审查④）。QSA 建议回退分支补查 norm（与 HC 同构小改动），QSA 权重维持 GPU-only。
+
 ### 228V 施工 —— A 路线第二探针：补 per_layer_tok_embd（n-gram 表），n-gram 懒加载机制实锤，B（trunk-only 图）切面清单钉死（2026-12-28 傍晚⑭）
 
 - **操作**：`tools/append_view_tensor.py` 向 h5a 视图追加 shard2 n-gram Q8_0（[128,160003584]，20,752 MiB）→ `trunk_view_L2_h5b.gguf`（25,052,813,184 B，544 张量）。
