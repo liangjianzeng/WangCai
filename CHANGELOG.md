@@ -10,6 +10,13 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
 
 此处累积已入库、随下一版发布的改动。
 
+### 228V 施工 —— H5 引擎改动：加载器「部分加载」模式，NPU verify 上下文只读 542 张量 trunk 视图（2026-12-28 傍晚⑫）
+
+- **改动**：`llama_model_params`／`common_params` 加 `partial_load` 开关（CLI `--partial-load`，env `LLAMA_ARG_PARTIAL_LOAD`）；`llama-model-loader` 在 partial_load 下对「模型声明但文件缺失」的张量降级为容缺（`check_tensor_dims` required=false、`buft_for_tensor` 返回 nullptr），`done_getting_tensors(partial=true)` 容忍 `n_created < n_tensors`。默认 false，对现有行为零影响。涉及 `llama.h`/`llama-model.cpp`/`llama-model-loader.{h,cpp}`/`llama.cpp`/`llama-quant.cpp`/`common.{h,cpp}`/`arg.cpp` 共 6+ 文件。
+- **验证（零烧机）**：`llama-cli -m trunk_view_L2_standalone.gguf --partial-load -fit off -lv 4` —— `loaded meta data 542 tensors`（f32 181/q8_0 341/q4_K 20，与 §6.2 白名单逐类吻合）、`offloaded 42/42 layers`、`OPENVINO0 model buffer 2182.33 MiB`（≈2.13 GiB，落入 §7.4 2.109 GiB worst-case 预算、31.65 GiB 内）、`constructing llama_context` 成功。
+- **边界**：图构建 `graph_reserve` 崩在 `build_inp_embd(tok_embd=NULL)`（`llama-graph.cpp:2690`）——视图 542 不含 `token_embd.weight`，完整图第一行解引用 NULL；属 H5 第 2 件「split-verify 编排」范畴（verify 图需 trunk-only 模式或视图补全输入张量）。
+- **判定**：H5 第 1 件（加载器支持 NPU verify 上下文只读 542 张量转换视图）已落地并验证；第 2 件为下一门槛。落账：`docs/证据_H5双上下文可行性验证_2026-12-28.md` §6、台账 2026-12-28 傍晚⑫。
+
 ### 228V 施工 —— 傍晚⑨「内存装不下」口径勘误：20.27 GiB n-gram 表可 NVMe 懒加载（2026-12-28 下午⑩）
 
 - **勘误**：用户质询触发复核。傍晚⑨①把双 shard 文件总字节 34.74 GiB 直接当「必须匿名驻留」，漏了方案 §7.3/§17.1 既有定案——shard2（n-gram 表）走 NVMe mmap＋按需换页。「34.74 GiB＞31.65 GiB 装不下」对生产形态不成立：§17.1 三分账实测（CPU 20,752 MiB n-gram 换页／Vulkan0 13,373 MiB／Vulkan_Host 970 MiB）下 17.63 t/s 可跑；228V native 臂 RSS 9.7–13.1 GiB 佐证。
