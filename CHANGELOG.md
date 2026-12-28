@@ -10,11 +10,21 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
 
 此处累积已入库、随下一版发布的改动。
 
+### 228V 施工 —— H5-B 首轮落地：trunk-only 图构建主干路径首次走通（2026-12-28 晚⑯）
+
+- **拍板落地（HC=a／QSA 补查 norm）**：HC 路径 a——`tools/make_trunk_view.py` 加 `--drop-hc`，241 个 HC 张量（hc_attn_{norm,up,down_inject}×40＋hc_ffn_{norm,up,down_inject}×40＋output_hc_norm）移出 NPU 视图，视图 2.109→**1.772 GiB**（542→301 张量），`trunk_view_L2_h5c_base.gguf`（1,913,236,192 B）；QSA——`qwen4exp.cpp` 回退判定补查 `index_q_norm`/`index_k_norm`（与 HC 同构），QSA 权重维持 GPU-only，verify 上下文走 dense attention 回退。
+- **物料链路打通**：`make_trunk_view.py` 补剥离 split.* 三键（源 shard1 头部带 `split.count=2`，加载器误判 2-shard `invalid split file name`）；`append_view_tensor.py` 补入 `token_embd.weight`（BF16 [2048,248320]，payload 1,017,118,720 B，data_offset delta=+64 B）→ `trunk_view_L2_h5c.gguf`（**302 张量**，2,930,354,912 B）。剔出口径精确验证：241 剔／0 增。
+- **引擎 5 处改动（累计 13 处）**：①QSA 判定补查 4 权重（index_k_proj/index_q_proj/index_k_norm/index_q_norm）任一缺失即 dense；②PLE 输入构建跳过（per_layer_tok_embd NULL 保护）；③`build_hc_mix` 恒等退化（HC 权重全 NULL 时 mixed 折叠 hc 流均值回 2D `[n_embd,T]`）；④`build_hc_combine` 形状契约修复（mixed 必须 2D——`ggml_dsv4_hc_post` 期望 2D block_out，`ggml_dsv4_hc_pre_impl` 返回 2D）；⑤约 12 处 `H5B-MILESTONE` 里程碑日志。全部在 trunk-only NULL 保护模式内，无新增语义分支。
+- **主干路径首次走通（质变）**：40 层全部通过＋7 轮 graph_reserve 全成功＋`sched_reserve` 完成（`graph: nodes = 3392, splits = 1, input objects = 5, input tensors = 10`，reserve 119.53 ms）＋进入 warmup（n_tokens=2）。从上一轮「层 0 入口即崩」推进到「执行阶段」。
+- **崩点定位结论（非确定性堆破坏）**：前 6 轮（n_tokens=1/128）il=36 全过，唯独最后一轮 warmup（n_tokens=2）崩在 il=36 `build_hc_combine` 的 `cb` 之后；形状与 n_tokens=1 完全同构（仅 nt 1→2）⇒ **排除形状契约错误**，`hc_combine shapes il=36 residual=[2048,4,2,1] block_out=[2048,2,1,1] inject=[4,2,1,1]` 全部符合契约；崩点在 il=36/38 间漂移属堆破坏；ctx used=42% 排除 no_alloc 写穿。待用户裁决 B 阶段烧修理工时 vs `--no-warmup` 绕行验证。
+- **手工编译/链接配方脚本化**：`cmd //c` 调自写 `.bat`，bat 内手动设 `PATH`/`INCLUDE`/`LIB`（MSVC include＋Windows SDK ucrt/um/shared＋项目 include）——绕过 `reg.exe` 黑名单导致 `vcvars64.bat` 静默失败；关键坑：`cl` 必须显式加进 bat 的 PATH，`LNK1561` 为 `-c` 编译良性尾错。脚本 `/tmp/compile_unity9.bat`＋`/tmp/link_llama.bat`（44 obj＝11 unity＋33 `*.cpp.obj`，4 ggml lib）。
+- **落账**：`docs/证据_H5双上下文可行性验证_2026-12-28.md` §10、`docs/证据_B设计文档_HC矛盾与handoff边界_2026-12-28.md` §4 勘误 81→241、台账 2026-12-28 晚⑯、`.workbuddy/memory/2026-12-28.md`、云长期记忆。overlay manifest 同步 qwen4exp.cpp 最新哈希 `e931dc1c…`。
+
 ### 228V 施工 —— B 报审意见交接单执行：静态闭包审计落地＋B 设计文档三件套②③＋顺手小项（2026-12-28 晚）
 
 - **审查结论承接**：审查端「B 方向过门，B 清单不过门」——A 三连探针证伪合格、「trunk-only 图是正解」成立，但报审「切面清单钉死」只是崩点候选清单，存在闭包缺口与 HC 内在矛盾。本会话按审查建议动作（①静态闭包审计优先、②设计文档三件套、③HC/QSA 合并人类门、④止损预算 1-2 轮评审前不动引擎）执行。
 - **①静态闭包审计（零烧机）**：新建 `tools/static_closure_audit.py`（stdlib，可复跑），枚举 `qwen4exp.cpp` 全部 `model.*` 张量引用 × 542 白名单 × 基座源，100% 覆盖分类。结果：922 个唯一张量引用，542 白名单 **100% 被引用命中**，真缺口 0，白名单缺失面 339（90 已保护＋249 无保护）。产物：`docs/证据_B闭包审计_2026-12-28.md` ＋ `D:/MyLLM/bench/b_closure_audit.csv`。**直接印证审查①「闭包缺口」**——报审 5 族只覆盖引用面一部分，本审计新增发现 26 个未覆盖家族。
-- **②B 设计文档三件套之②③**：新建 `docs/证据_B设计文档_HC矛盾与handoff边界_2026-12-28.md`。HC 矛盾裁决：542 白名单含 HC 权重 0.337 GiB（16.0%）而 `DSV4_HC_PRE` 3600＋`DSV4_HC_POST` 2164 是最大 unsupported 算子族——建议 **a 收缩白名单先行**（81 个 HC 张量移出 NPU 视图，视图 2.109→1.77 GiB），b translator 老路作后续。handoff 边界：B0（输入）/B3（logits）数值等价，B1/B2 中间状态在 trunk-only 语义下是近似；数值等价对拍方案三档（T1 logits 级／T2 层 hidden 级／T3 算子级），建议 B 落地后先跑 T1。
+- **②B 设计文档三件套之②③**：新建 `docs/证据_B设计文档_HC矛盾与handoff边界_2026-12-28.md`。HC 矛盾裁决：542 白名单含 HC 权重 0.337 GiB（16.0%）而 `DSV4_HC_PRE` 3600＋`DSV4_HC_POST` 2164 是最大 unsupported 算子族——建议 **a 收缩白名单先行**（241 个 HC 张量移出 NPU 视图，视图 2.109→1.77 GiB），b translator 老路作后续。handoff 边界：B0（输入）/B3（logits）数值等价，B1/B2 中间状态在 trunk-only 语义下是近似；数值等价对拍方案三档（T1 logits 级／T2 层 hidden 级／T3 算子级），建议 B 落地后先跑 T1。
 - **③顺手小项**：`qwen4exp.cpp`（8 处 trunk-only 改动）补进 `patches/overlay/manifest.csv`（35→36 行，overlay 35 条 sha256 校验全过，消除「8 处改动无 overlay 保护」风险）；h5a/h5b（26.4 GiB）标记「探针物料可清理」（H5 证据档 §9）；`_build.bat`/`tools/_build.bat`/`tools/mem_bw_test.cpp` 入库（228V 内存带宽实测 read 90.7 GB/s 证据链）；`nul` 垃圾删除。
 - **④verify_overlay 回归**：configure 阶段被 `reg.exe` 黑名单（vswhere 依赖）＋`CMAKE_MT` 未找到（worktree MSVC 环境不完整）拦截，属环境约束非 overlay 内容问题；**主 build 已验证 8 处改动可编译**（`llama.dll` mtime 与源文件一致，含 40 处 `H5B-MILESTONE` 字符串）。
 - **待人类门**：HC/QSA 处置与 B 评审合并拍板（审查④）。QSA 建议回退分支补查 norm（与 HC 同构小改动），QSA 权重维持 GPU-only。

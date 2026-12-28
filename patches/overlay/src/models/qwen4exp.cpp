@@ -360,6 +360,32 @@ llama_model_qwen4exp::graph::build_hc_mix(
     const int64_t hc_dim = hc * n_embd;
     const int64_t nt     = x->ne[2];
 
+    // trunk-only graph build (H5 route B, 2026-12-28 human gate decision a): the 301-tensor view
+    // carries no HC weights (hc_*_{norm,up,down_inject}, output_hc_norm dropped from the 542
+    // whitelist), so the HC mixer degrades to identity -- the stream passes through un-normalized
+    // and the scatter weight is 1 (inject = 0, so build_hc_combine does a plain residual add).
+    // The GPU base context carries the real HC; the NPU verify context runs the trunk without it.
+    // mixed must be 2D [n_embd, T] like the normal path (ggml_dsv4_hc_pre_gated returns 2D):
+    // build_hc_combine -> ggml_dsv4_hc_post asserts x->ne[2] == 1, so folding the hc streams
+    // by their mean (the same collapse the non-fused branch does) keeps the shape contract.
+    if (w_norm == nullptr) {
+        cb(x, "hc_identity", il);
+        ggml_tensor * inject0 = ggml_fill(ctx0, ggml_new_tensor_2d(ctx0, GGML_TYPE_F32, hc, nt), 0.0f);
+        // fold the hc streams by their mean -> [n_embd, T], matching the normal mixed shape
+        ggml_tensor * mixed2d = ggml_view_2d(ctx0, x, n_embd, nt,
+                ggml_row_size(x->type, n_embd) * hc, 0);
+        mixed2d = ggml_cont(ctx0, mixed2d);
+        for (int64_t c = 1; c < hc; ++c) {
+            ggml_tensor * s = ggml_view_2d(ctx0, x, n_embd, nt,
+                    ggml_row_size(x->type, n_embd) * hc,
+                    ggml_row_size(x->type, n_embd) * c);
+            mixed2d = ggml_add(ctx0, mixed2d, s);
+        }
+        mixed2d = ggml_scale(ctx0, mixed2d, 1.0f / (float) hc);
+        cb(mixed2d, "hc_mixed_trunk_only", il);
+        return { mixed2d, inject0 };
+    }
+
     // grouped RMSNorm: reduce over one stream, then scale all streams with the [n_embd, hc] gamma
     // the converter folded each gamma to (1 + w)
     ggml_tensor * xn = ggml_mul(ctx0, ggml_rms_norm(ctx0, x, hparams.f_norm_rms_eps), w_norm);
@@ -427,6 +453,11 @@ ggml_tensor * llama_model_qwen4exp::graph::build_hc_combine(
             il, (void *) residual, (void *) block_out, (void *) inject);
     const int64_t hc = hparams.dsv4_hc_mult;
     const int64_t nt = residual->ne[2];
+    // [H5B-MILESTONE] hc_combine shapes: residual[block_out] = [ne0,ne1,ne2,ne3]
+    LLAMA_LOG_INFO("[H5B-MILESTONE] hc_combine shapes il=%d residual=[%lld,%lld,%lld,%lld] block_out=[%lld,%lld,%lld,%lld] inject=[%lld,%lld,%lld,%lld]\n",
+            il, (long long) residual->ne[0], (long long) residual->ne[1], (long long) residual->ne[2], (long long) residual->ne[3],
+            (long long) block_out->ne[0], (long long) block_out->ne[1], (long long) block_out->ne[2], (long long) block_out->ne[3],
+            (long long) inject->ne[0], (long long) inject->ne[1], (long long) inject->ne[2], (long long) inject->ne[3]);
 
     // 2*sigmoid centres the scatter weights on 1, so a zero injection is a plain residual add
     ggml_tensor * w = ggml_sigmoid(ctx0, inject);
@@ -477,10 +508,20 @@ llama_model_qwen4exp::graph::graph(const llama_model & model, const llm_graph_pa
     }
 
     ggml_tensor * ple_emb = nullptr;
-    if (hparams.ple_n_heads > 0) {
+    // trunk-only graph build (H5 route B, 2026-12-28 human gate): the 301-tensor view has no
+    // per_layer_token_embd (the PLE n-gram table lives in shard2), and the PLE module weights
+    // (ple_key/ple_value/...) are absent as well, so build_ple() degrades to identity for every
+    // PLE layer. When the n-gram table is missing the PLE input construction is skipped entirely:
+    // build_inp_ple() would dereference the NULL per_layer_tok_embd in ggml_get_rows().
+    if (hparams.ple_n_heads > 0 && model.per_layer_tok_embd != nullptr) {
+        LLAMA_LOG_INFO("[H5B-MILESTONE] build_inp_ple enter ple_n_heads=%d per_layer_tok_embd=%p\n",
+                (int) hparams.ple_n_heads, (void *) model.per_layer_tok_embd);
         ple_emb = build_inp_ple(mctx_hyb);
         // make sure ple_emb and build_inp_embd are in the same graph split
         ggml_build_forward_expand(gf, ple_emb);
+        LLAMA_LOG_INFO("[H5B-MILESTONE] build_inp_ple done\n");
+    } else if (hparams.ple_n_heads > 0) {
+        LLAMA_LOG_INFO("[H5B-MILESTONE] build_inp_ple skipped: per_layer_tok_embd is NULL (trunk view)\n");
     }
 
     // [H5B-MILESTONE] pre-embd probe
@@ -509,6 +550,10 @@ llama_model_qwen4exp::graph::graph(const llama_model & model, const llm_graph_pa
     ggml_build_forward_expand(gf, res_hc);
 
     for (int il = 0; il < n_layer; ++il) {
+        // [H5B-MILESTONE] ctx occupancy probe: verify the no_alloc=true buf_compute_meta
+        // (sized for max_nodes = 32 * n_tensors) is not being written through.
+        LLAMA_LOG_INFO("[H5B-MILESTONE] ctx used before il=%d: used=%zu mem=%zu n_nodes=%d\n",
+                il, ggml_used_mem(ctx0), ggml_get_mem_size(ctx0), ggml_graph_n_nodes(gf));
         // [H5B-MILESTONE] per-layer progress probe (see graph() enter)
         LLAMA_LOG_INFO("[H5B-MILESTONE] layer il=%d start\n", il);
         if ((size_t) il < cparams.embeddings_layer_inp.size() && cparams.embeddings_layer_inp[il]) {
@@ -1071,11 +1116,13 @@ ggml_tensor * llama_model_qwen4exp::graph::build_layer_attn(
     GGML_ASSERT(n_embd_head == hparams.n_embd_head_k());
 
     // indexer reads the same block input as q/k/v; no cache or no ratio means dense.
-    // trunk-only graph build (H5 route B): the NPU verify context holds only the 542-tensor
-    // trunk view; the QSA indexer projections (index_q_proj/index_k_proj, §6.2 L2=GPU) are
-    // absent there by design -- fall back to dense attention when they are missing.
+    // trunk-only graph build (H5 route B, 2026-12-28 human gate): the NPU verify context holds
+    // only the 542-tensor trunk view; the QSA indexer projections (index_q_proj/index_k_proj)
+    // and norms (index_q_norm/index_k_norm) are absent there by design -- fall back to dense
+    // attention when ANY of the four is missing (the 542 view carries none of them).
     const bool qsa = inp_kpool != nullptr && hparams.dsv4_compress_ratios[il] > 0
-            && model.layers[il].index_k_proj != nullptr && model.layers[il].index_q_proj != nullptr;
+            && model.layers[il].index_k_proj != nullptr && model.layers[il].index_q_proj != nullptr
+            && model.layers[il].index_k_norm != nullptr && model.layers[il].index_q_norm != nullptr;
 
     ggml_tensor * sel = qsa ? build_qsa_sel(mctx_hyb, inp_kpool, cur, inp_pos, sections, il) : nullptr;
     // [H5B-MILESTONE] qsa sel done (see graph() enter)
@@ -1248,10 +1295,15 @@ ggml_tensor * llama_model_qwen4exp::graph::build_layer_attn_linear(
     if (trunk_only_gdn) {
         // no beta/alpha/dt/a weights: beta=1 (sigmoid(0)=0.5 would halve the state update; use the
         // neutral 1 by skipping the sigmoid), gate=1 (softplus(alpha+dt)*a with a=1 passes through)
+        LLAMA_LOG_INFO("[H5B-MILESTONE] layer il=%d trunk_only_gdn branch enter\n", il);
         beta  = ggml_fill(ctx0, ggml_new_tensor_4d(ctx0, GGML_TYPE_F32, 1, num_v_heads, n_seq_tokens, n_seqs), 1.0f);
+        LLAMA_LOG_INFO("[H5B-MILESTONE] layer il=%d beta fill done beta=%p\n", il, (void *) beta);
         cb(beta, "beta_trunk_only", il);
+        LLAMA_LOG_INFO("[H5B-MILESTONE] layer il=%d beta cb done\n", il);
         gate = ggml_fill(ctx0, ggml_new_tensor_4d(ctx0, GGML_TYPE_F32, 1, num_v_heads, n_seq_tokens, n_seqs), 1.0f);
+        LLAMA_LOG_INFO("[H5B-MILESTONE] layer il=%d gate fill done gate=%p\n", il, (void *) gate);
         cb(gate, "gate_trunk_only", il);
+        LLAMA_LOG_INFO("[H5B-MILESTONE] layer il=%d gate cb done\n", il);
     } else {
         beta = ggml_sigmoid(ctx0, beta);
         cb(beta, "beta_sigmoid", il);
@@ -1265,8 +1317,10 @@ ggml_tensor * llama_model_qwen4exp::graph::build_layer_attn_linear(
     }
 
     gate = ggml_reshape_4d(ctx0, gate, 1, num_v_heads, n_seq_tokens, n_seqs);
+    LLAMA_LOG_INFO("[H5B-MILESTONE] layer il=%d gate reshaped\n", il);
 
     ggml_tensor * conv_states_all = mctx_cur->get_r_l(il);
+    LLAMA_LOG_INFO("[H5B-MILESTONE] layer il=%d r_l obtained r_l=%p\n", il, (void *) conv_states_all);
     ggml_tensor * ssm_states_all  = mctx_cur->get_s_l(il);
     // [H5B-MILESTONE] states obtained (see graph() enter)
     LLAMA_LOG_INFO("[H5B-MILESTONE] states obtained il=%d r_l=%p s_l=%p\n", il, (void *) conv_states_all, (void *) ssm_states_all);

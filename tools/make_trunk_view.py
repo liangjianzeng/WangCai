@@ -160,7 +160,13 @@ class Reader:
 
 
 def parse_header(path):
-    """Return (kv_raw_bytes, n_kv, align, tensor_infos, data_offset, file_size)."""
+    """Return (kv_raw_bytes, n_kv, align, tensor_infos, data_offset, file_size).
+
+    Also strips the split.* KV keys: the source is a 2-shard model, so the header
+    carries split.no=0 / split.count=2 / split.tensors.count=N, but the output is a
+    single-file standalone view. Leaving split.count>1 in place makes the loader try
+    to parse the output filename as "<name>-0000N-of-M.gguf" ("invalid split file name").
+    """
     size = os.path.getsize(path)
     with open(path, "rb") as f:
         head = f.read(min(64 * 1024 * 1024, size))
@@ -173,14 +179,23 @@ def parse_header(path):
     n_kv = r.u64()
     kv_start = r.p
     align = ALIGN_DEFAULT
+    kv_chunks = []  # list of (start, end) byte ranges to keep
+    dropped_split_keys = []
     for _ in range(n_kv):
+        ks = r.p
         key = r.string()
         vtype = r.u32()
         if key == "general.alignment" and vtype == 4:
             align = struct.unpack_from("<I", r.d, r.p)[0]
         r.skip_value(vtype)
+        ke = r.p
+        if key.startswith("split."):
+            dropped_split_keys.append(key)
+            continue  # drop the split.* keys entirely
+        kv_chunks.append((ks, ke))
     kv_end = r.p
-    kv_raw = r.d[kv_start:kv_end]
+    kv_raw = b"".join(r.d[a:b] for a, b in kv_chunks)
+    n_kv_out = len(kv_chunks)
     tensors = []
     for _ in range(n_tensors):
         name = r.string()
@@ -191,7 +206,7 @@ def parse_header(path):
         tensors.append({"name": name, "dims": dims, "type": ttype, "offset": offset})
     header_end = r.p
     data_offset = ((header_end + align - 1) // align) * align
-    return kv_raw, n_kv, align, tensors, data_offset, size
+    return kv_raw, n_kv_out, align, tensors, data_offset, size, dropped_split_keys
 
 
 def tensor_bytes(tensors, data_offset, file_size):
@@ -270,9 +285,17 @@ def main():
     ap.add_argument("--ggml-dll", default=r"D:\MyWork\WangCai\src\llama\build\bin\ggml-base.dll")
     ap.add_argument("--limit", type=int, default=0, help="convert at most N tensors (smoke)")
     ap.add_argument("--check-roundtrip", action="store_true", help="compute dequant MAE/max on first 256K elements")
+    ap.add_argument("--drop-hc", action="store_true",
+                    help="route B / HC decision a (2026-12-28 human gate): drop the 241 hyper-connection "
+                         "tensors (hc_attn_*/hc_ffn_*/output_hc_norm) from the view. HC ops have no NPU "
+                         "translator (P2: DSV4_HC_PRE 3600 + HC_POST 2164 unsupported), so keeping the HC "
+                         "weights on the NPU is a pseudo-residency; the GPU base carries the real HC. "
+                         "View shrinks 2.109 -> 1.772 GiB (301 tensors).")
     args = ap.parse_args()
 
-    kv_raw, n_kv, align, tensors, data_offset, file_size = parse_header(args.src)
+    kv_raw, n_kv, align, tensors, data_offset, file_size, dropped_split = parse_header(args.src)
+    if dropped_split:
+        print(f"KV: dropped split.* keys {dropped_split} (single-file output)", flush=True)
     tensors = tensor_bytes(tensors, data_offset, file_size)
     by_name = {t["name"]: t for t in tensors}
 
@@ -284,6 +307,10 @@ def main():
     assert not missing, f"coverage missing {len(missing)} tensors: {missing[:5]}"
 
     selected = [t for t in tensors if "NPU" in cov[t["name"]]["backend_L2"]]
+    if args.drop_hc:
+        selected = [t for t in selected
+                    if not (t["name"].startswith("blk.") and ".hc_" in t["name"])
+                    and t["name"] != "output_hc_norm.weight"]
     if args.limit:
         selected = selected[:args.limit]
 

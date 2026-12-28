@@ -31,6 +31,6 @@
 "src/llama-quant.cpp","modified","4b9c135218b654906d56b338d45e61cbf60cb99cda24a119da619d8621331734"
 "src/llama-vocab.cpp","modified","91092ef5492be654c677293fca91a40672f9c7fd738914f841c13b3238229fbb"
 "src/llama.cpp","modified","bc7615a36bf44e663acee94b06b86495cbef1aae47ece2ccf0eda58b00f38206"
+"src/models/qwen4exp.cpp","modified","e931dc1c63e98ea4987b890c8f7fe960eddf896c012b41aa67c0efd8e9afd09a"
 "ggml/src/ggml-openvino/WANGCAI.md","untracked","9cc05290408e49b967c8e1fed96f1980b067eb5fcd2b65ddf3bb970d4c486d11"
 "ggml/src/ggml-openvino/ov_opencl_shim.hpp","untracked","454dd5acdc50c3a5959535d3766bc36c828ed29f1b89a97a7d16e6d9fc687bfa"
-"src/models/qwen4exp.cpp","modified","e2aed12813415784970d7f6d3ee376b857d3c8b78a087ae7e11f6f691fb3a60f"

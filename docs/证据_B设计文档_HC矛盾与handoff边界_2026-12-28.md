@@ -17,7 +17,7 @@
 | 542 白名单含 HC 权重 0.337 GiB | 闭包审计 §5 | 占视图 2.109 GiB 的 **16.0%** |
 | `DSV4_HC_PRE` unsupported 3600 行 | P2 决策表 §2 第 1 行（新锚 `d8962d37`） | 最大 unsupported 算子族 |
 | `DSV4_HC_POST` unsupported 2164 行 | 同上 | 次大 |
-| HC 权重 = hc_attn_{norm,up,down_inject}×40 ＋ hc_ffn_{norm,up,down_inject}×40 ＋ output_hc_norm | 白名单 manifest | 81 个张量 |
+| HC 权重 = hc_attn_{norm,up,down_inject}×40 ＋ hc_ffn_{norm,up,down_inject}×40 ＋ output_hc_norm | 白名单 manifest | **241 个张量**（0.337 GiB，占 16.0%） |
 
 **矛盾**：HC 权重驻留 NPU（0.337 GiB），但 HC 算子（`ggml_dsv4_hc_pre_gated`/`ggml_dsv4_hc_post`）在 NPU 无 translator，
 P2 实测 5764 行 unsupported。即「权重在 NPU、算子在 CPU/GPU」——权重白占 NPU 显存，算子仍要回 CPU。
@@ -26,7 +26,7 @@ P2 实测 5764 行 unsupported。即「权重在 NPU、算子在 CPU/GPU」—�
 
 | 路径 | 动作 | 代价 | 收益 |
 |---|---|---|---|
-| **a) 收缩白名单** | HC 权重（81 个，0.337 GiB）移出 NPU 视图，HC 算子留 CPU/GPU | 视图 2.109→1.77 GiB；需重跑 `make_trunk_view.py`＋重算 §7.4 预算；HC 算子回 CPU 的 hop 成本入切换模型 | 白名单与 NPU 可执行面**一致**，消除「权重在 NPU 而算子不在」的伪驻留 |
+| **a) 收缩白名单** | HC 权重（241 个，0.337 GiB）移出 NPU 视图，HC 算子留 CPU/GPU | 视图 2.109→1.77 GiB；需重跑 `make_trunk_view.py`＋重算 §7.4 预算；HC 算子回 CPU 的 hop 成本入切换模型 | 白名单与 NPU 可执行面**一致**，消除「权重在 NPU 而算子不在」的伪驻留 |
 | **b) 回 translator 老路** | 给 `DSV4_HC_PRE`/`DSV4_HC_POST` 写 OpenVINO translator | 引擎改动（`ggml-openvino.cpp` 自定义算子注册＋NPUW lowering）；HC 是 4 层内最大算子族，translator 工作量高；P2 已证 HC 是 L0 主因 | HC 算子真在 NPU 跑，0.337 GiB 权重驻留有意义 |
 
 ### 1.3 裁决建议（待人类门拍板）
@@ -43,7 +43,7 @@ P2 实测 5764 行 unsupported。即「权重在 NPU、算子在 CPU/GPU」—�
    变为「视图缺失」，恰好落入既有的 trunk-only NULL 分支模式（与 ssm/ple/moe 同构），改动面小。
 
 **若拍板 a**，连带动作：
-- `tools/make_trunk_view.py` 白名单剔除 81 个 HC 张量（hc_attn_*/hc_ffn_*/output_hc_norm）→ 重跑视图；
+- `tools/make_trunk_view.py` 白名单剔除 241 个 HC 张量（hc_attn_*/hc_ffn_*/output_hc_norm）→ 重跑视图；
 - `docs/证据_7.4预算表骨架_2026-12-27.md` 重算 worst-case（2.109→1.77 GiB）；
 - `qwen4exp.cpp` 的 `build_hc_mix`/`build_hc_combine` 加 HC 权重 NULL 分支（与第 6-8 处改动同构）。
 
@@ -149,7 +149,7 @@ QSA indexer（index_q/k_proj/norm，11 个 full-attn 层）在 542 视图缺失�
 
 ## 4. 下一步（待人类门拍板后）
 
-1. **若拍板 HC 路径 a**：重跑 `make_trunk_view.py`（剔除 81 HC 张量）→ 重算 §7.4 预算 → `build_hc_mix`/`build_hc_combine` 加 NULL 分支。
+1. **若拍板 HC 路径 a**：重跑 `make_trunk_view.py`（剔除 241 HC 张量）→ 重算 §7.4 预算 → `build_hc_mix`/`build_hc_combine` 加 NULL 分支。
 2. **B 引擎改动**：按闭包审计 §6 的 249 个无保护缺失，逐个加 trunk-only NULL 分支（与第 6-8 处改动同构）。
 3. **T1 对拍**：B 落地后跑 logits 级对拍，判 trunk-only 语义可用性。
 4. **落账**：证据档 §9、台账、CHANGELOG、记忆。
