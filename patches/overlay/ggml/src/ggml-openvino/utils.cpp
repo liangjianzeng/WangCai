@@ -1984,8 +1984,13 @@ enum ggml_status ov_graph_compute_static(ggml_cgraph * cgraph, const std::shared
     // target incident). Token count (rope or inp_tokens-leaf fallback) says it directly: zero
     // tokens means zero work for ANY graph.
     const int64_t n_tokens_early = get_inp_pos_n_tokens(cgraph, inp_pos_early);
+    // attention_size_raw == -1 means "this split has no KV attention mask" (e.g. MoE /
+    // argsort / top-k fragments); only an explicit zero-width mask (== 0) or zero tokens
+    // means there is no work. Treating <= 0 as an empty batch skipped decode MoE fragments
+    // (ntok=1, asz=-1), leaving ffn_moe_topk/argsort uninitialized and crashing CPU
+    // MUL_MAT_ID with an out-of-range expert id (2026-12-28 c6f/c6g).
     if (is_static && !is_prefill &&
-        ((n_tokens_early <= 0) || (!no_kv_cache && c_params.attention_size_raw <= 0))) {
+        ((n_tokens_early <= 0) || (!no_kv_cache && c_params.attention_size_raw == 0))) {
         if (std::getenv("GGML_OPENVINO_DEBUG_VIEW") != nullptr) {
             fprintf(stderr, "ggml-openvino: static-earlyout ntok=%lld asz=%d no_kv=%d\n", (long long) n_tokens_early,
                     c_params.attention_size_raw, (int) no_kv_cache);

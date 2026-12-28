@@ -17,6 +17,13 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
 - **落点**：按预注册 Stop 纪律与仅 228V 裁定，**§8 P2 正式落 L0（整条 NPU verify 关闭，资源留 GPU）**；诚实口径＝P2/npu 在 `compile_model(NPU)` 段 fastfail、0 token，未取得 lowering 结局，属止损结案而非表内「GDN/HC/QSA 任一不过」实测命中；判读规则未改，仅回填实测列。旧锚 `03137b80…` 作废。
 - **后续**：资源转 GPU-only 生产化（192K＋Q8_0 KV＋DFlash2 n3 → 17.63 t/s、needle 12/12；B11 接受率矩阵）；L1–L3 仅作条件分支（补 288V/388H＋外置功率计后再评）；H10 能效、H13 SKU 误判（`4000–4999` 误落 Panther Lake）入治理清单，不阻塞本轮结案。
 
+### 228V 施工 —— 继续追 NPU+GPU 主线：earlyout 修复、动态路径出 Paris、P2/npu 过编译段（2026-12-28 午后⑧）
+
+- **轮 1 引擎修复**：`utils.cpp` 空批次短路把 `attention_size_raw <= 0` 当零工作，而 `-1` 实为「本分片无 KV attention mask」（MoE/argsort 分片正常如此），误跳过 decode 末 3 个 OV 子图 → CPU `MUL_MAT_ID` 越界；改为 `== 0`（仅零宽 mask）后 c6h `exit=0`、`static-earlyout=0`、崩溃消除（首 token 仍非 `Paris`）。
+- **轮 2 数值参照**：同 DLL 的 fork 原生动态路径 `ref_k8`（无 FORCE_STATIC）`exit=0 / 617s`，输出 `The capital of France is **Paris`，与 stock b13718 一致 ⇒ 12-28 别名连续根发布修复同时修好了动态路径 `node_62#n41` 缺陷；退化收窄到 `FORCE_STATIC=1` 静态臂，2 轮预算用尽不再单独投入。
+- **NPU 主线重入门（新锚 `d8962d37`）**：`b3_probes.ps1 -Probes P2` 21m14s，旧锚 15.5 s `compile_model(NPU)` 0xC0000409 fastfail 消失，推进到 NPU 执行段报 `ZE_RESULT_ERROR_DEVICE_LOST`（0x70000001，33K ctx，RSS 25 GB），仍 0 token；`-c 4096 -lv 3` 归因实验 28.3s `bad allocation` 并给出显式 unsupported 清单 11074 行（`DSV4_HC_PRE` 3600／`DSV4_HC_POST` 2164／`MUL_MAT_ID` 2160／`LIGHTNING_INDEXER`／`TOP_K`／`TOP_K_MASK` 各 450）。
+- **判定**：§8 P2「GDN/HC/QSA 任一不过 → L0」首次取得显式算子级实测命中，L0 维持；败相由「编译段硬崩」推进为「算子未 lowering＋双视图内存/分配不足」。欲过 L1 须补 HC/QSA translator 或改图切分并解内存峰值，属引擎行为改动，待人类门。
+
 ### 228V 施工 —— P3/cpu_static 对照臂：翻译/构图层零长 Slice→Reshape 异常（非 NPU 专属）（2026-12-27 晚间⑥）
 
 - **执行**：`b3_probes.ps1 -Probes P3 -OutRoot p3_cpu_k5`（`GGML_OPENVINO_DEVICE=CPU`＋`FORCE_STATIC=1`，dev `OPENVINO0`，同锚 `03137b80…`）。1m43s，exit 0 但 hits={}（0 token）。
