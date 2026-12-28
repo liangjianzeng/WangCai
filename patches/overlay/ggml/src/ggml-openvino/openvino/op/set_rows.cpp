@@ -5,7 +5,10 @@
 #include "../utils.h"
 
 #include <cassert>
+#include <climits>
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <memory>
 #include <openvino/core/node.hpp>
 #include <openvino/op/add.hpp>
@@ -223,6 +226,105 @@ OutputVector translate_set_rows(const NodeContext & context) {
             // dynamic-dst placement would have thrown in get_length() before ever wrapping.
             // Dynamic-path graphs (is_static() == false) never matched the old condition.
             res = std::make_shared<ov::op::v3::ScatterUpdate>(dst, ind_squeezed, data_reshaped, axes);
+        }
+    }
+
+    // In-place SET_ROWS whose destination is a strict slice of a larger tensor (qwen4exp QSA
+    // kpool scatter: dst view [1,1,4096,128] of the indexer key cache [1,1,4096,256]). The ggml
+    // op is in-place on the base; every later VIEW of the cache and the graph output that writes
+    // the cache back resolve through the base's tensor-map entry. Returning only the 128-wide
+    // slice published a 128-wide tensor as the base (views then re-sliced at offset 128 ->
+    // zero-length Slice) or, left unpublished, dropped the scatter from the cache output. Splice
+    // the updated slice back into the untouched remainder of the base along the sliced dim so the
+    // graph always publishes the full cache.
+    if (!context.is_stateful()) {
+        const size_t view_n = context.get_view_input_size(2);
+        std::string base_name = view_n > 0 ? context.get_view_input_src_name(2, view_n - 1) : std::string();
+        auto base = context.get_input(2);
+        if (!base_name.empty()) {
+            try {
+                base = context.get_input(base_name);
+            } catch (const std::exception &) {
+                // keep the view-resolved input
+            }
+        }
+        const auto base_ps = base.get_partial_shape();
+        const auto dst_ps = dst.get_partial_shape();
+        const auto res_ps = res.get_partial_shape();
+        if (std::getenv("GGML_OPENVINO_DEBUG_VIEW") != nullptr) {
+            fprintf(stderr,
+                    "ggml-openvino: subview-dbg node=%s view_n=%zu base_name='%s' base=%s dst=%s res=%s offs=[%zu]\n",
+                    context.get_name().c_str(), view_n, base_name.c_str(), base_ps.to_string().c_str(),
+                    dst_ps.to_string().c_str(), res_ps.to_string().c_str(),
+                    view_n > 0 ? context.get_view_input_offset(2, 0) : (size_t) 0);
+            fflush(stderr);
+        }
+        if (view_n > 0 && base_ps.rank().is_static() && dst_ps.rank().is_static() && res_ps.rank().is_static() &&
+            base_ps.rank().get_length() == 4 && dst_ps.rank().get_length() == 4 &&
+            res_ps.rank().get_length() == 4) {
+            int sliced_dim = -1;
+            bool same_others = true;
+            for (int d = 0; d < 4; ++d) {
+                if (dst_ps[d] != base_ps[d]) {
+                    if (sliced_dim != -1) {
+                        same_others = false;
+                        break;
+                    }
+                    sliced_dim = d;
+                }
+            }
+            if (same_others && sliced_dim >= 0 && base_ps[sliced_dim].is_static() &&
+                dst_ps[sliced_dim].is_static() && res_ps[sliced_dim].is_static() &&
+                dst_ps[sliced_dim].get_length() < base_ps[sliced_dim].get_length() &&
+                res_ps[sliced_dim] == dst_ps[sliced_dim]) {
+                const int64_t B = base_ps[sliced_dim].get_length();
+                const int64_t U = dst_ps[sliced_dim].get_length();
+                const size_t elem_size = dst.get_element_type().size();
+                int64_t dim_stride_elems = 1;
+                for (int d = sliced_dim + 1; d < 4; ++d) {
+                    if (!dst_ps[d].is_static()) {
+                        dim_stride_elems = 0;
+                        break;
+                    }
+                    dim_stride_elems *= dst_ps[d].get_length();
+                }
+                size_t off_bytes = 0;
+                for (size_t vi = 0; vi < view_n; ++vi) {
+                    off_bytes += context.get_view_input_offset(2, vi);
+                }
+                const size_t unit = elem_size > 0 && dim_stride_elems > 0
+                                        ? elem_size * static_cast<size_t>(dim_stride_elems)
+                                        : 0;
+                if (unit > 0 && off_bytes % unit == 0) {
+                    const int64_t begin = static_cast<int64_t>(off_bytes / unit);
+                    if (begin >= 0 && begin + U <= B) {
+                        auto axis = ov::op::v0::Constant::create(ov::element::i64, {1}, {(int64_t) sliced_dim});
+                        auto zero = ov::op::v0::Constant::create(ov::element::i64, {1}, {0});
+                        auto one = ov::op::v0::Constant::create(ov::element::i64, {1}, {1});
+                        auto imax = ov::op::v0::Constant::create(ov::element::i64, {1}, {INT_MAX});
+                        std::vector<Output<Node>> parts;
+                        if (begin > 0) {
+                            auto b = ov::op::v0::Constant::create(ov::element::i64, {1}, {begin});
+                            parts.push_back(std::make_shared<ov::op::v8::Slice>(base, zero, b, one, axis));
+                        }
+                        parts.push_back(res);
+                        if (begin + U < B) {
+                            auto e = ov::op::v0::Constant::create(ov::element::i64, {1}, {begin + U});
+                            parts.push_back(std::make_shared<ov::op::v8::Slice>(base, e, imax, one, axis));
+                        }
+                        if (std::getenv("GGML_OPENVINO_DEBUG_VIEW") != nullptr) {
+                            fprintf(stderr,
+                                    "ggml-openvino: subview-splice node=%s dim=%d begin=%lld U=%lld B=%lld parts=%zu\n",
+                                    context.get_name().c_str(), sliced_dim, (long long) begin, (long long) U,
+                                    (long long) B, parts.size());
+                            fflush(stderr);
+                        }
+                        if (parts.size() > 1) {
+                            res = std::make_shared<ov::op::v0::Concat>(parts, sliced_dim);
+                        }
+                    }
+                }
+            }
         }
     }
 

@@ -59,6 +59,21 @@ OutputVector translate_rope(const NodeContext & context) {
         for (int i = 0; i < 15; i++) {
             cache_key += "_" + std::to_string(op_params[i]);
         }
+        // The table depends on the POSITION tensor, not just the rope parameters: qwen4exp's
+        // QSA layer runs two M-RoPE ops with identical op_params in one graph -- the pooled
+        // indexer key rotated by new_pool_pos (n_planes*n_new rows) and the indexer query
+        // rotated by inp_pos (n_planes*n_tokens rows). Keying only on op_params made the
+        // second rope reuse the first one's table: Multiply [1,27,4,64] x [1,7,1,64].
+        if (context.get_input_size() >= 2) {
+            const auto & pos_names = context.get_input_names();
+            if (pos_names.size() > 1) {
+                cache_key += "_p_" + pos_names[1];
+            }
+            const auto pos_ps = context.get_input(1).get_partial_shape();
+            if (pos_ps.rank().is_static() && pos_ps[pos_ps.rank().get_length() - 1].is_static()) {
+                cache_key += "_n" + std::to_string(pos_ps[pos_ps.rank().get_length() - 1].get_length());
+            }
+        }
         if (context.get_input_size() == 3) {
             cache_key += "_ff_" + context.get_input_names()[2];
         }

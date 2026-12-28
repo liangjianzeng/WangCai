@@ -237,6 +237,7 @@ public:
 
     virtual std::string get_inplace_op_src(int node_idx) const override;
 
+
     virtual bool is_view_like_alias_of(int node_idx, const std::string & view_src_name) const override;
 
     virtual const std::string & get_op_type() const override;
@@ -445,6 +446,27 @@ public:
         return op->op == GGML_OP_ROPE && tensor == op->src[1];
     }
 
+    // Auxiliary ROPE position input: some graphs feed a rope op a position tensor that is NOT the
+    // shared token-position vector (llama names that one "inp_pos"). qwen4exp's QSA layer rotates
+    // its pooled indexer key with `new_pool_pos` (an I32 [4*n_new] M-RoPE host input created
+    // without a name, so ggml auto-names it leaf_%d/node_%d during graph build). Before this
+    // distinction every rope pos input was registered under the single OV parameter name
+    // "inp_pos": the second tensor was dropped from the model inputs (name already taken) and the
+    // pooled-key rope was evaluated against the token positions with the token count as its row
+    // count (9-block QSA / 27-token ubatch: Multiply [1,7,1,64] x table [1,27,1,64]).
+    static bool is_aux_rope_pos(const ggml_tensor * tensor, const ggml_tensor * op) {
+        if (!is_inp_pos(tensor, op)) {
+            return false;
+        }
+        if (tensor == nullptr || tensor->name == nullptr || tensor->name[0] == '\0') {
+            return true;
+        }
+        if (std::strcmp(tensor->name, "inp_pos") == 0) {
+            return false;
+        }
+        return std::strncmp(tensor->name, "leaf_", 5) == 0 || std::strncmp(tensor->name, "node_", 5) == 0;
+    }
+
     // IMROPE and VISION pack 4 stacked position planes (t/h/w/e) into inp_pos, each of length
     // n_tokens; other modes carry a single position per token.
     static int get_inp_pos_n_planes(const ggml_tensor * op) {
@@ -465,7 +487,24 @@ public:
     }
 
     static bool is_inp_mask(const ggml_tensor * tensor, const ggml_tensor * op) {
-        return op->op == GGML_OP_CPY || (op->op == GGML_OP_FLASH_ATTN_EXT && tensor == op->src[3]) ||
+        if (tensor == nullptr || op == nullptr) {
+            return false;
+        }
+        // A mask consumed by a cast/copy is a leaf input (kq_mask, op NONE). CPY is also the
+        // cast op for arbitrary activations (qwen4exp QSA sel_idx -> f32: CONCAT -> CPY); without
+        // the op==NONE guard every cast of a compute tensor was sized as a [1,1,chunk,mask_kv]
+        // mask, so its parameter became [1,1,27,4096] and the following Sub failed shape
+        // inference against the real [1,1,27,259] operand.
+        if (op->op == GGML_OP_CPY) {
+            // ...and only an actual attention-mask leaf: the same CPY also casts plain input
+            // leaves (qwen4exp tail_idxs -> f32), which a bare op==NONE test sized as a
+            // [1,1,chunk,mask_kv] mask too (leaf_11 -> [1,1,2,4096], Concat -> 4352 wide).
+            if (tensor->op != GGML_OP_NONE || tensor->name == nullptr) {
+                return false;
+            }
+            return std::strstr(tensor->name, "kq_mask") != nullptr || std::strncmp(tensor->name, "attn_mask", 9) == 0;
+        }
+        return (op->op == GGML_OP_FLASH_ATTN_EXT && tensor == op->src[3]) ||
                (op->op == GGML_OP_SOFT_MAX && tensor == op->src[1]);
     }
 
@@ -510,7 +549,16 @@ public:
     }
 
     static bool is_kv_idx(const ggml_tensor * tensor, const ggml_tensor * op) {
-        return op->op == GGML_OP_SET_ROWS && op->src[1] == tensor;
+        // Only the KV-cache write-index lists built by llama_kv_cache::build_input_k/v_idxs
+        // are one-entry-per-token and get chunk-padded at bind time. Other SET_ROWS uses
+        // (qwen4exp QSA kpool scatter: new_pool_rep, one entry per re-pooled block) have
+        // their own, smaller row counts -- clamping them to the chunk made ScatterND's
+        // indices [n_tokens,3] disagree with its updates [n_new,D].
+        if (op->op != GGML_OP_SET_ROWS || op->src[1] != tensor || tensor == nullptr || tensor->name == nullptr) {
+            return false;
+        }
+        return std::strcmp(tensor->name, "attn_inp_k_idxs") == 0 ||
+               std::strcmp(tensor->name, "attn_inp_v_idxs") == 0;
     }
 
     bool is_swa_mask(const ggml_tensor * tensor) const {
@@ -518,8 +566,13 @@ public:
     }
 
     static bool is_output_idx(const ggml_tensor * tensor, const ggml_tensor * op) {
+        // The per-graph output-token list built by build_inp_out_ids() (llama-graph.cpp) is
+        // named "out_ids" and clamped to output_len. The structural shape (GET_ROWS whose
+        // src[1] is a NONE leaf) also matches other gathers -- recurrent-state s_copy,
+        // qwen4exp QSA pool_cells, MoE gather indices -- whose row counts are data sizes,
+        // not the token count; key on the name like is_inp_tok does.
         return op->op == GGML_OP_GET_ROWS && tensor == op->src[1] && op->src[0]->op != GGML_OP_NONE &&
-               op->src[1]->op == GGML_OP_NONE;
+               tensor != nullptr && tensor->name != nullptr && std::strcmp(tensor->name, "out_ids") == 0;
     }
 
     // the state permutation index input used in SSM/DeltaNet models (inp->s_copy in llama-graph.cpp)
@@ -530,7 +583,7 @@ public:
 
     std::string get_graph_input_ov_name(const ggml_tensor * tensor, const ggml_tensor * op) const {
         if (is_inp_pos(tensor, op)) {
-            return "inp_pos";
+            return is_aux_rope_pos(tensor, op) ? get_tensor_name(m_cgraph, tensor) : "inp_pos";
         }
         if (is_inp_emb(tensor, op)) {
             return "embd";

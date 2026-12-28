@@ -90,6 +90,9 @@ public:
 
     virtual std::string get_inplace_op_src(int node_idx) const = 0;
 
+    // Name of the written VIEW tensor when an in-place op writes a strict sub-view
+    // (shape/offset differs from view_src's base tensor); empty otherwise.
+
     virtual bool is_view_like_alias_of(int node_idx, const std::string & view_src_name) const = 0;
 
     virtual const std::string & get_op_type() const = 0;

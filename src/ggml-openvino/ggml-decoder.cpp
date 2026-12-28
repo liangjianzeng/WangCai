@@ -211,7 +211,7 @@ static std::string get_tensor_graph_input_ov_name(const GgmlOvDecoder * decoder,
                                                   const ggml_tensor * tensor,
                                                   const ggml_tensor * op) {
     if (GgmlOvDecoder::is_inp_pos(tensor, op)) {
-        return "inp_pos";
+        return GgmlOvDecoder::is_aux_rope_pos(tensor, op) ? get_tensor_ov_name(cgraph, tensor) : "inp_pos";
     }
     if (GgmlOvDecoder::is_inp_emb(tensor, op)) {
         return "embd";
@@ -994,7 +994,14 @@ std::pair<ModelParams, ComputeParams> GgmlOvDecoder::compute_llm_params(ggml_cgr
                 // (ov_graph_compute_static) to a discrete trim level derived from
                 // attention_size_raw -- NPU graphs reject dynamic shapes, so per-level constants
                 // are the only way to keep decode work proportional to the filled cells.
-                compute_params.attention_size = model_params.ctx_per_seq;
+                // Never widen past the mask: qwen4exp QSA layers attend a kpool block, so their
+                // computed selection mask (kq_mask_qsa, mask->ne[0] == 256) is far narrower than
+                // ctx_per_seq (4096). Overriding it to ctx_per_seq made the KV-cache PERMUTE slice
+                // 4096 rows while the mask stayed 256 wide -> SDPA "attention_mask_input_correctness"
+                // (Q, K/V 4096 columns vs mask 256). Standard layers have mask->ne[0] == ctx_per_seq,
+                // so min() is a no-op for them.
+                compute_params.attention_size =
+                    std::min<int64_t>(compute_params.attention_size, model_params.ctx_per_seq);
                 compute_params.attention_size_swa = model_params.ctx_per_seq_swa;
                 compute_params.token_len_per_seq = 1;
             }
@@ -1156,13 +1163,19 @@ ov::PartialShape GgmlOvDecoder::get_graph_input_shape(const ggml_tensor * op,
     // inference. Pad the token axis to the chunk like everything else; padded query rows are
     // discarded by llama.cpp and their keys are masked out of later attention.
     if (is_inp_tok(input, op) || is_inp_pos(input, op)) {
-        // tokens or positions
-        int len = m_is_static ? (m_is_prefill ? m_prefill_chunk_size : 1) : -1;
-        if (m_is_static && is_inp_pos(input, op)) {
-            // IMROPE stacks n_planes (t/h/w/e) position planes back to back
-            len *= get_inp_pos_n_planes(op);
+        if (is_aux_rope_pos(input, op)) {
+            // Auxiliary rope positions (qwen4exp new_pool_pos): an already-concrete host input
+            // sized by the ubatch's pool count, not by the token count -- never chunk-pad it.
+            input_shape = ov::PartialShape{get_shape(input)};
+        } else {
+            // tokens or positions
+            int len = m_is_static ? (m_is_prefill ? m_prefill_chunk_size : 1) : -1;
+            if (m_is_static && is_inp_pos(input, op)) {
+                // IMROPE stacks n_planes (t/h/w/e) position planes back to back
+                len *= get_inp_pos_n_planes(op);
+            }
+            input_shape = ov::PartialShape{1, 1, 1, len};
         }
-        input_shape = ov::PartialShape{1, 1, 1, len};
 
     } else if (is_output_idx(input, op)) {
         // output index
@@ -1500,10 +1513,20 @@ void GgmlOvDecoder::compute_model_outputs() {
     for (int node_n = 0; node_n < m_cgraph->n_nodes; node_n++) {
         auto * cur_node = m_cgraph->nodes[node_n];
         // if the node op is NONE means this node is not used at all, we can skip it directly without adding to model outputs.
-        if (cur_node->op == GGML_OP_NONE || cur_node->op == GGML_OP_VIEW || cur_node->op == GGML_OP_RESHAPE) {
+        if (cur_node->op == GGML_OP_NONE) {
             continue;
         }
-        if (::is_inplace_op(cur_node) && ggml_nbytes(cur_node) == 0) {
+        // VIEW/RESHAPE are alias nodes (no compute of their own). They used to be skipped here
+        // outright, which dropped cross-split edges that travel through an alias: the alias was
+        // not emitted, and its base was not either because the base's only user (the alias) sits
+        // inside this split. A consumer on another backend split (e.g. ggml-cpu's MoE
+        // MUL_MAT_ID reading the ffn_moe_topk-N view of the ARGSORT, or the next OpenVINO split
+        // reading ffn_moe_weights_norm-N (reshaped)) then read stale/uninitialized ggml memory
+        // (0xC0000005 in ggml-cpu.dll MUL_MAT_ID once that memory held an out-of-range expert
+        // id). Let aliases fall through to the same use-count test: only aliases whose consumers
+        // live outside this split become model outputs, internal aliases stay dropped.
+        const bool is_alias = cur_node->op == GGML_OP_VIEW || cur_node->op == GGML_OP_RESHAPE;
+        if (!is_alias && ::is_inplace_op(cur_node) && ggml_nbytes(cur_node) == 0) {
             continue;
         }
         if (cur_node->op == GGML_OP_SET_ROWS && is_unchained_set_rows(node_n)) {
@@ -1516,7 +1539,11 @@ void GgmlOvDecoder::compute_model_outputs() {
             m_model_output_names.insert(kvcur_name);
             continue;
         }
-        auto cur_node_use_count = m_cgraph->use_counts[ggml_hash_find(&m_cgraph->visited_hash_set, cur_node)];
+        const size_t cur_node_hash = ggml_hash_find(&m_cgraph->visited_hash_set, cur_node);
+        const int32_t cur_node_use_count =
+            (cur_node_hash != GGML_HASHSET_FULL && ggml_bitset_get(m_cgraph->visited_hash_set.used, cur_node_hash))
+                ? m_cgraph->use_counts[cur_node_hash]
+                : 0;
         if (cur_node_use_count == 0) {
             // The output of in-place ops is the view_src tensor, which is updated in place. We should use the view_src name as the output name to make sure it can be correctly matched with the later ops that use the view_src.
             if (cur_node != nullptr && ::is_inplace_op(cur_node) && ggml_nbytes(cur_node) > 0) {
@@ -1534,6 +1561,37 @@ void GgmlOvDecoder::compute_model_outputs() {
             }
             if (input_use_count == cur_node_use_count) {
                 cur_node = nullptr;
+            }
+        }
+        if (cur_node != nullptr && is_alias) {
+            // A VIEW/RESHAPE carries ggml strides; the OV Result is contiguous and gets bound
+            // straight over the ggml tensor's data pointer. Binding a strided alias (e.g.
+            // ffn_moe_topk-N: 8 columns at offset 0 of a 256-wide ARGSORT row, row stride 1024 B)
+            // would write the rows back-to-back and leave the second row where nobody reads it.
+            // Publish the contiguous root the alias aliases instead: every alias consumer reads
+            // through its own ggml strides into that same buffer.
+            ggml_tensor * root = cur_node;
+            while (root != nullptr && (root->op == GGML_OP_VIEW || root->op == GGML_OP_RESHAPE) &&
+                   root->view_src != nullptr) {
+                root = root->view_src;
+            }
+            if (root != nullptr && root != cur_node) {
+                if (::is_inplace_op(root) && ggml_nbytes(root) == 0 && root->view_src != nullptr) {
+                    root = root->view_src;
+                }
+                bool root_in_split = false;
+                for (int i = 0; i < m_cgraph->n_nodes && root != nullptr; i++) {
+                    if (m_cgraph->nodes[i] == root) {
+                        root_in_split = true;
+                        break;
+                    }
+                }
+                if (root == nullptr || root->op == GGML_OP_NONE) {
+                    // The data already lives in a leaf/cache buffer: nothing to publish.
+                    cur_node = nullptr;
+                } else if (root_in_split && ggml_is_contiguous(root)) {
+                    cur_node = root;
+                }
             }
         }
         if (cur_node != nullptr) {
@@ -1892,7 +1950,17 @@ void print_tensor_address_map(const ggml_cgraph * cgraph) {
 ov::Shape GgmlOvDecoder::get_shape(const ggml_tensor * tensor) {
     std::vector<size_t> shape;
     for (int i = GGML_MAX_DIMS - 1; i >= 0; --i) {
-        shape.push_back(static_cast<size_t>(tensor->ne[i]));
+        size_t dim = static_cast<size_t>(tensor->ne[i]);
+        // Empty ggml tensors (ne == 0) show up on the out_ids path whenever a prefill ubatch
+        // requests no logits: out_ids is [0,1,1,1] and every tensor built from its GET_ROWS is
+        // [*, 0]. OpenVINO rejects zero extents (REPEAT: "output_dim > 0", Reshape to 0); the
+        // static executor already pads the out_ids parameter to >= 1 row
+        // (compute_params.output_len -> 1), so run that dead branch with one dummy row. Its
+        // results are discarded: bind skips every output with ggml_nbytes == 0.
+        if (dim == 0) {
+            dim = 1;
+        }
+        shape.push_back(dim);
     }
     return shape;
 }
@@ -2349,6 +2417,35 @@ const std::string & GgmlOvDecoder::get_op_type() const {
 }
 
 void GgmlOvDecoder::compute_node_dynamic_dims() {
+    // A recurrent-state gather (GET_ROWS over cache_r_l*/cache_s_l* indexed by the host
+    // s_copy list) matches is_output_idx() structurally (src[1] is a NONE leaf, src[0] is
+    // not) but its row count is the slot/sequence count, NOT the token count. Marking that
+    // leaf dynamic (=0) gave the GET_ROWS a phantom token dim 1, which propagated through
+    // conv_state_at's reshape_3d(rows, 3, 8192, 1) into "dynamic dim 2" of a size-1 axis,
+    // and get_view_input_ov_shape() then overwrote the 8192-channel axis with n_tokens
+    // (qwen4exp GDN conv_state view: Reshape [1,27,8192,3] vs [1,1,8192,3] failure).
+    auto is_output_idx_leaf = [&](const ggml_tensor * t, const ggml_tensor * nd) {
+        if (!is_output_idx(t, nd)) {
+            return false;
+        }
+        if (nd->src[0] != nullptr && nd->src[0]->buffer != nullptr && is_inp_s_copy(t, nd)) {
+            return false;
+        }
+        if (is_s_copy_leaf(t)) {
+            return false;
+        }
+        // On the static path the row count of an out_ids GET_ROWS is the fixed output_len
+        // (= out_ids->ne[0]), NOT the prefill chunk. Marking its token axis dynamic makes every
+        // consumer resolve that axis to get_static_n_tokens() (e.g. 27): qwen4exp's last layer
+        // (layer 39) runs hc/ffn for the single out_ids-selected row, so hc_norm-39 stays [8192,1]
+        // in ggml while the dynamic marker forced the OV nodes to [1,1,27,...] and the VIEW over
+        // it (SILU input) failed Reshape [1,1,1,256] -> [1,1,27,256]. Keep the marker only on the
+        // dynamic path, where the axis really is runtime-sized.
+        if (m_is_static) {
+            return false;
+        }
+        return true;
+    };
     auto visit_node = [&](auto && self, ggml_tensor * node) -> void {
         if (!node) {
             return;
@@ -2371,7 +2468,8 @@ void GgmlOvDecoder::compute_node_dynamic_dims() {
             //     root_src = src->org_src;
             // }
             if (root_src) {
-                if (is_inp_tok(root_src, node) || is_inp_pos(root_src, node) || is_output_idx(root_src, node)) {
+                if (is_inp_tok(root_src, node) || (is_inp_pos(root_src, node) && !is_aux_rope_pos(root_src, node)) ||
+                    is_output_idx_leaf(root_src, node)) {
                     m_node_dynamic_dims[root_src] = 0;
                     m_node_dynamic_dims[src] = m_node_dynamic_dims[root_src];
                     continue;
@@ -2379,7 +2477,8 @@ void GgmlOvDecoder::compute_node_dynamic_dims() {
                 self(self, root_src);
                 m_node_dynamic_dims[src] = m_node_dynamic_dims[root_src];
             } else {
-                if (is_inp_tok(src, node) || is_inp_pos(src, node) || is_output_idx(src, node)) {
+                if (is_inp_tok(src, node) || (is_inp_pos(src, node) && !is_aux_rope_pos(src, node)) ||
+                    is_output_idx_leaf(src, node)) {
                     m_node_dynamic_dims[src] = 0;
                     continue;
                 }
@@ -2396,7 +2495,13 @@ void GgmlOvDecoder::compute_node_dynamic_dims() {
                     m_node_dynamic_dims[src] = 1;
                     continue;
                 }
-                if (node->op == GGML_OP_VIEW && src->op == GGML_OP_NONE && !is_stateful() && !m_model_is_splitted) {
+                // Static mode: the whole graph has fixed/folded shapes (no runtime token
+                // axis), and a VIEW over a *weight* leaf (e.g. qwen4exp PLE conv weight
+                // [kern, hc_dim] sliced per tap) must stay static. Marking it token-dynamic
+                // made get_view_input_ov_shape() overwrite hc_dim with the static n_tokens
+                // and poisoned every downstream shape check / CONT dst_shape.
+                if (node->op == GGML_OP_VIEW && src->op == GGML_OP_NONE && !is_stateful() &&
+                    !m_model_is_splitted && !m_is_static) {
                     m_node_dynamic_dims[src] = 1;
                     continue;
                 }
@@ -2575,7 +2680,31 @@ void GgmlOvDecoder::compute_node_dynamic_dims() {
                 }
             }
             break;
-        case GGML_OP_CONCAT:
+        case GGML_OP_CONCAT: {
+            m_node_dynamic_dims[node] = -1;
+            // A concat only grows the size along its concat axis; the token axis carried by
+            // either source stays the dynamic axis. Prefer a source's known dynamic dim over
+            // the "first differing dim" heuristic: e.g. the QSA packed indexer key
+            // concat([idx_dim,T] raw key, [idx_dim,T] zeros) along dim 0 gives [2*idx_dim,T]
+            // -- the differing dim is 0 (idx_dim), while the dynamic one is T (dim 1).
+            // Marking dim 0 made get_view_input_ov_shape() overwrite the 2*idx_dim key dim
+            // with n_tokens, so the SET_ROWS cache_idx_k view asked to reshape the packed
+            // [1,T,1,256] key to [1,1,T,T] (Reshape shape-inference failure).
+            int src_dyn = -1;
+            for (int s = 0; s < 2 && src_dyn == -1; ++s) {
+                const ggml_tensor * src = node->src[s];
+                if (src == nullptr) {
+                    continue;
+                }
+                auto dyn_it = m_node_dynamic_dims.find(const_cast<ggml_tensor *>(src));
+                if (dyn_it != m_node_dynamic_dims.end() && dyn_it->second != -1) {
+                    src_dyn = dyn_it->second;
+                }
+            }
+            if (src_dyn != -1) {
+                m_node_dynamic_dims[node] = src_dyn;
+                break;
+            }
             for (int i = 0; i < GGML_MAX_DIMS; i++) {
                 if (node->src[0]->ne[i] != node->ne[i]) {
                     m_node_dynamic_dims[node] = i;
@@ -2583,6 +2712,7 @@ void GgmlOvDecoder::compute_node_dynamic_dims() {
                 }
             }
             break;
+        }
         case GGML_OP_SSM_CONV:
         case GGML_OP_GATED_DELTA_NET:
             m_node_dynamic_dims[node] = 1;
@@ -2719,12 +2849,22 @@ void GgmlOvDecoder::compute_node_dynamic_dims() {
     }
 
     // print the nodes in m_cgraph name & shape with the dynamic dim (the dynamic dim is the dimension with -1 in m_node_dynamic_dims) for debugging
-    if (0) {
+    if (std::getenv("GGML_OPENVINO_DEBUG_DYN") != nullptr) {
         for (int i = 0; i < m_cgraph->n_nodes; i++) {
             ggml_tensor * node = m_cgraph->nodes[i];
-            int dynamic_dim = m_node_dynamic_dims[node];
-            std::cout << "[" << i << "] " << "node_name: " << node->name << " op: " << ggml_op_name(node->op)
-                      << " shape: [";
+            if (node->op != GGML_OP_VIEW && node->op != GGML_OP_CONCAT && node->op != GGML_OP_TRANSPOSE &&
+                node->op != GGML_OP_RESHAPE) {
+                continue;
+            }
+            int dynamic_dim = -2;
+            {
+                auto dit = m_node_dynamic_dims.find(node);
+                if (dit != m_node_dynamic_dims.end()) {
+                    dynamic_dim = dit->second;
+                }
+            }
+            std::cout << "dyn[" << i << "] node_name: " << node->name << " op: " << ggml_op_name(node->op)
+                      << " dyn=" << dynamic_dim << " shape: [";
             for (int j = 0; j < 4; j++) {
                 if (j == dynamic_dim) {
                     std::cout << "*";
@@ -2742,9 +2882,15 @@ void GgmlOvDecoder::compute_node_dynamic_dims() {
                 if (src == nullptr) {
                     continue;
                 }
-                int src_dynamic_dim = m_node_dynamic_dims[src];
-                std::cout << "    [" << j << "] src_name: " << src->name << " [";
-                for (int k = 0; k < 4; k++) {
+                int src_dynamic_dim = -2;
+                {
+                    auto sit = m_node_dynamic_dims.find(src);
+                    if (sit != m_node_dynamic_dims.end()) {
+                        src_dynamic_dim = sit->second;
+                    }
+                }
+                std::cout << "    [" << j << "] src_name: " << src->name << " dyn=" << src_dynamic_dim << " [";
+                for (int k = 0; k < 4; ++k) {
                     if (k == src_dynamic_dim) {
                         std::cout << "*";
                     } else {

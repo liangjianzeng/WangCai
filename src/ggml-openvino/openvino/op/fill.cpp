@@ -1,6 +1,10 @@
 #include "../node_context.h"
 #include "../op_table.h"
 #include "../utils.h"
+#include "ggml.h"
+
+#include <cmath>
+#include <cstdint>
 
 #include <openvino/op/broadcast.hpp>
 #include <openvino/op/constant.hpp>
@@ -20,7 +24,26 @@ OutputVector translate_fill(const NodeContext & context) {
 
     auto shape = context.get_input_shape(0).to_shape();
 
-    auto val = ov::op::v0::Constant::create(context.get_output_type(), {}, {c});
+    // Attention masks are filled with -inf (qwen4exp QSA sel: f16 -INFINITY). OpenVINO's
+    // value-checked Constant constructors reject a non-finite value for f16 ("-inf assigned
+    // value out of range for f16"), so write the IEEE bit pattern through the raw-data
+    // constructor for f16/bf16/f32 non-finite fills.
+    const auto out_type = context.get_output_type();
+    std::shared_ptr<ov::Node> val;
+    if (!std::isfinite(c)) {
+        if (out_type == ov::element::f16) {
+            const uint16_t bits = static_cast<uint16_t>(ggml_fp32_to_fp16(c));
+            val = std::make_shared<ov::op::v0::Constant>(out_type, ov::Shape{}, &bits);
+        } else if (out_type == ov::element::bf16) {
+            const uint16_t bits = ggml_fp32_to_bf16(c).bits;
+            val = std::make_shared<ov::op::v0::Constant>(out_type, ov::Shape{}, &bits);
+        } else if (out_type == ov::element::f32) {
+            val = std::make_shared<ov::op::v0::Constant>(out_type, ov::Shape{}, &c);
+        }
+    }
+    if (!val) {
+        val = ov::op::v0::Constant::create(out_type, {}, {c});
+    }
     auto target_shape = ov::op::v0::Constant::create(ov::element::i64, {shape.size()},
         std::vector<int64_t>(shape.begin(), shape.end()));
     auto res = std::make_shared<ov::op::v3::Broadcast>(val, target_shape);

@@ -879,7 +879,12 @@ static const char * ggml_backend_openvino_get_name(ggml_backend_t backend) {
 }
 
 static enum ggml_status ggml_backend_openvino_graph_compute(ggml_backend_t backend, ggml_cgraph * cgraph) {
-    return ov_graph_compute(cgraph, backend);
+    auto st = ov_graph_compute(cgraph, backend);
+    if (std::getenv("GGML_OPENVINO_DEBUG_VIEW") != nullptr) {
+        fprintf(stderr, "ggml-openvino: graph_compute-return st=%d\n", (int) st);
+        fflush(stderr);
+    }
+    return st;
     GGML_UNUSED(backend);
 }
 

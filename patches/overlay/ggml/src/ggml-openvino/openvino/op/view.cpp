@@ -1,6 +1,10 @@
 #include "../op_table.h"
 #include "../utils.h"
 
+#include <cstdlib>
+#include <cstdio>
+#include <sstream>
+
 #include <openvino/op/concat.hpp>
 #include <openvino/op/constant.hpp>
 #include <openvino/op/gather.hpp>
@@ -15,6 +19,14 @@ namespace op {
 
 OutputVector translate_view(const NodeContext & context) {
     num_inputs_check(context, 1, 1);
+    const bool view_dbg = std::getenv("GGML_OPENVINO_DEBUG_VIEW") != nullptr;
+    if (view_dbg) {
+        std::ostringstream o;
+        o << "translate_view node=" << context.get_name() << " op_case=" << context.get_op_case()
+          << " in=" << context.get_input(0).get_partial_shape() << " dst=" << context.get_output_shape()
+          << " off=" << context.get_output_op_offset();
+        fprintf(stderr, "ggml-openvino: %s\n", o.str().c_str());
+    }
 
     if (context.get_op_case() == 1) {
         // Static-mode identity pass-through for VIEWs over a GATED_DELTA_NET combined output or
@@ -224,9 +236,45 @@ OutputVector translate_view(const NodeContext & context) {
     int slice_dim = diff_dims[0];
     int64_t dim_size = static_cast<int64_t>(src_ov_shape[slice_dim]);
 
+    // The ggml metadata shapes above are rank-4 (leading 1s included), but the translated input
+    // tensor may carry fewer axes: constants for rank-4 ggml weights with trailing 1 dims are
+    // stored squeezed (e.g. ple_conv1d.weight becomes [channels, kernel] instead of
+    // [1,1,channels,kernel]). Slicing with the metadata axis then walks off the real rank
+    // (ov: "Axis 3 out of the tensor rank range"). Drop the leading 1 axes of the metadata space
+    // and remap the slice axis/stride arithmetic onto the tensor's real shape.
+    int axis_shift = 0;
+    std::vector<int64_t> ov_dim_shape(src_ov_shape.begin(), src_ov_shape.end());
+    {
+        const auto in_ps = input.get_partial_shape();
+        if (in_ps.rank().is_static() && (size_t) in_ps.rank().get_length() < ndims) {
+            axis_shift = (int) ndims - (int) in_ps.rank().get_length();
+            bool lead_one = true;
+            for (int a = 0; a < axis_shift; ++a) {
+                lead_one = lead_one && src_ov_shape[a] == 1 && dst_ov_shape[a] == 1;
+            }
+            if (!lead_one) {
+                return {input};
+            }
+            if (slice_dim < axis_shift) {
+                // slicing a squeezed size-1 axis: the view does not change the tensor
+                return {input};
+            }
+            ov_dim_shape.clear();
+            for (size_t i = 0; i < in_ps.size(); ++i) {
+                if (in_ps[i].is_dynamic()) {
+                    return {input};
+                }
+                ov_dim_shape.push_back(in_ps[i].get_length());
+            }
+            slice_dim -= axis_shift;
+            dim_size = ov_dim_shape[slice_dim];
+            ndims = ov_dim_shape.size();
+        }
+    }
+
     size_t ov_stride_for_dim = 1;
     for (size_t i = slice_dim + 1; i < ndims; ++i) {
-        ov_stride_for_dim *= src_ov_shape[i];
+        ov_stride_for_dim *= ov_dim_shape[i];
     }
     size_t elem_size = src_stride.back();
     if (elem_size == 0) {
@@ -237,7 +285,7 @@ OutputVector translate_view(const NodeContext & context) {
     if (ov_stride_for_dim > 0 && elem_size > 0) {
         begin_val = static_cast<int64_t>((view_offset / elem_size) / ov_stride_for_dim);
     }
-    int64_t end_val = begin_val + static_cast<int64_t>(dst_ov_shape[slice_dim]);
+    int64_t end_val = begin_val + static_cast<int64_t>(dst_ov_shape[slice_dim + axis_shift]);
 
     if (begin_val < 0 || end_val > dim_size) {
         return {input};
@@ -248,6 +296,11 @@ OutputVector translate_view(const NodeContext & context) {
                                             ov::op::v0::Constant::create(ov::element::i64, {1}, {end_val}),
                                             ov::op::v0::Constant::create(ov::element::i64, {1}, {1}),
                                             ov::op::v0::Constant::create(ov::element::i64, {1}, {slice_dim}));
+    if (view_dbg) {
+        fprintf(stderr, "ggml-openvino: translate_view slice node=%s dim=%d begin=%lld end=%lld dim_size=%lld\n",
+                context.get_name().c_str(), slice_dim, (long long) begin_val, (long long) end_val,
+                (long long) dim_size);
+    }
 
     sliced->set_friendly_name(context.get_output_name());
     return {sliced->output(0)};

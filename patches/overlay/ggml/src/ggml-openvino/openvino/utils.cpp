@@ -21,6 +21,9 @@
 #include <openvino/op/subtract.hpp>
 #include <openvino/op/transpose.hpp>
 #include <string>
+#include <sstream>
+#include <cstdlib>
+#include <cstdio>
 
 namespace ov {
 namespace frontend {
@@ -398,6 +401,15 @@ ov::Output<ov::Node> process_view_input_new(const NodeContext & context, int inp
     // the stateful path and every already-resolved MoE expert-plane view is re-sliced.
     auto expected_ov_shape = context.get_view_input_ov_shape(input_index, 0);
     auto actual_shape = input.get_partial_shape();
+    if (std::getenv("GGML_OPENVINO_DEBUG_VIEW") != nullptr) {
+        std::ostringstream o;
+        o << "node=" << context.get_name() << " in_idx=" << input_index
+          << " view_input_size=" << view_input_size << " actual=" << actual_shape << " expected0=" << expected_ov_shape;
+        for (size_t vi = 0; vi + 1 < view_input_size; ++vi) {
+            o << " expected" << (vi + 1) << "=" << context.get_view_input_ov_shape(input_index, vi + 1);
+        }
+        fprintf(stderr, "ggml-openvino: viewdbg_new %s\n", o.str().c_str());
+    }
     if (expected_ov_shape.rank().is_static() && actual_shape.rank().is_static() &&
         expected_ov_shape.rank().get_length() >= actual_shape.rank().get_length()) {
         const int64_t n_actual = actual_shape.rank().get_length();
@@ -423,6 +435,10 @@ ov::Output<ov::Node> process_view_input_new(const NodeContext & context, int inp
             }
         }
         if (shapes_match) {
+            if (std::getenv("GGML_OPENVINO_DEBUG_VIEW") != nullptr) {
+                fprintf(stderr, "ggml-openvino: viewdbg_new match-return node=%s in_idx=%d\n",
+                        context.get_name().c_str(), input_index);
+            }
             return input;
         }
     }
@@ -440,40 +456,63 @@ ov::Output<ov::Node> process_view_input_new(const NodeContext & context, int inp
         auto view_src_offset = context.get_view_input_src_offset(input_index, 0);
 
         size_t ndims = view_ggml_shape.size();
+        // The ggml shape/stride records are always GGML_MAX_DIMS entries, but `input`
+        // may have had leading size-1 OV dims dropped (e.g. a stateful fragment input
+        // of a rank-4 metadata tensor that is physically bf16[8192,4]). Shift the
+        // axis index built from the metadata down to the real OV rank; otherwise
+        // Split gets an out-of-range axis ("Axis 3 out of the tensor rank range").
+        int rank_shift = 0;
+        {
+            const auto in_ps = input.get_partial_shape();
+            if (in_ps.rank().is_static() && static_cast<size_t>(in_ps.rank().get_length()) < ndims &&
+                view_ggml_shape.size() == ndims && view_src_ggml_shape.size() == ndims) {
+                const int shift = static_cast<int>(ndims) - static_cast<int>(in_ps.rank().get_length());
+                bool lead_one = true;
+                for (int a = 0; a < shift && lead_one; ++a) {
+                    lead_one = (view_ggml_shape[a] == 1 && view_src_ggml_shape[a] == 1);
+                }
+                if (lead_one) {
+                    rank_shift = shift;
+                }
+            }
+        }
+        const int ov_rank = static_cast<int>(ndims) - rank_shift;
         std::vector<int> diff_dims;
         if (view_src_ggml_shape.size() == ndims) {
-            for (size_t i = 0; i < ndims; ++i) {
+            for (size_t i = static_cast<size_t>(rank_shift); i < ndims; ++i) {
                 if (view_ggml_shape[i] != view_src_ggml_shape[i]) {
-                    diff_dims.push_back(static_cast<int>(i));
+                    diff_dims.push_back(static_cast<int>(i) - rank_shift);
                 }
             }
         }
 
         if (diff_dims.size() == 1) {
             int split_dim = diff_dims[0];
-            int64_t num_splits = static_cast<int64_t>(view_src_ggml_shape[split_dim]);
-            int64_t chunk_size = static_cast<int64_t>(view_ggml_shape[split_dim]);
+            const size_t meta_dim = static_cast<size_t>(split_dim) + rank_shift;
+            int64_t num_splits = static_cast<int64_t>(view_src_ggml_shape[meta_dim]);
+            int64_t chunk_size = static_cast<int64_t>(view_ggml_shape[meta_dim]);
 
             // Only apply when slicing exactly 1 element from a multi-element dimension
             if (chunk_size == 1 && num_splits > 1) {
                 // Check suffix strides match (dimensions after split_dim)
                 bool suffix_ok = view_stride_v.size() == view_src_stride_v.size();
                 if (suffix_ok) {
-                    for (size_t i = static_cast<size_t>(split_dim) + 1; i < ndims; ++i) {
-                        if (view_stride_v[i] != view_src_stride_v[i]) {
+                    for (int i = split_dim + 1; i < ov_rank; ++i) {
+                        const size_t meta_i = static_cast<size_t>(i) + rank_shift;
+                        if (view_stride_v[meta_i] != view_src_stride_v[meta_i]) {
                             suffix_ok = false;
                             break;
                         }
                     }
                 }
 
-                if (suffix_ok && view_src_stride_v[split_dim] > 0) {
+                if (suffix_ok && view_src_stride_v[meta_dim] > 0) {
                     size_t relative_offset = view_offset >= view_src_offset ? view_offset - view_src_offset : 0;
-                    int64_t split_index = static_cast<int64_t>(relative_offset / view_src_stride_v[split_dim]);
+                    int64_t split_index = static_cast<int64_t>(relative_offset / view_src_stride_v[meta_dim]);
 
                     if (split_index >= 0 && split_index < num_splits) {
                         auto src_node = input.get_node_shared_ptr();
-                        std::string rt_key = "split_dim_" + std::to_string(split_dim);
+                        std::string rt_key = "split_dim_" + std::to_string(split_dim) + "_r" + std::to_string(ov_rank);
                         auto & rt_info = src_node->get_rt_info();
 
                         if (rt_info.find(rt_key) == rt_info.end()) {
@@ -499,6 +538,32 @@ ov::Output<ov::Node> process_view_input_new(const NodeContext & context, int inp
            const ov::Shape & view_ggml_shape, const ov::PartialShape & view_ov_shape, const std::string & view_name,
            size_t view_src_offset, const std::vector<size_t> & view_src_stride, const ov::Shape & view_src_ggml_shape,
            const ov::PartialShape & view_src_ov_shape, const std::string & view_src_name) -> ov::Output<ov::Node> {
+        if (std::getenv("GGML_OPENVINO_DEBUG_VIEW") != nullptr) {
+            std::ostringstream o;
+            o << "view=" << view_name << " src=" << view_src_name << " off=" << view_offset
+              << " src_off=" << view_src_offset << " shape=[";
+            for (size_t i = 0; i < view_ggml_shape.size(); ++i) { o << (i ? "," : "") << view_ggml_shape[i]; }
+            o << "] src_shape=[";
+            for (size_t i = 0; i < view_src_ggml_shape.size(); ++i) { o << (i ? "," : "") << view_src_ggml_shape[i]; }
+            o << "] stride=[";
+            for (size_t i = 0; i < view_stride.size(); ++i) { o << (i ? "," : "") << view_stride[i]; }
+            o << "] src_stride=[";
+            for (size_t i = 0; i < view_src_stride.size(); ++i) { o << (i ? "," : "") << view_src_stride[i]; }
+            o << "] ov=" << view_ov_shape << " src_ov=" << view_src_ov_shape;
+            fprintf(stderr, "ggml-openvino: viewdbg %s\n", o.str().c_str());
+        }
+        // Idempotence guard: when context.get_input() already returned a tensor whose shape equals
+        // this view record's target shape (e.g. translate_view passed through the inner VIEW's
+        // already-sliced tensor), re-applying this record would slice an already-narrowed tensor
+        // again -- an offset slice then clamps to zero length and the follow-up Reshape fails
+        // shape inference (qwen4exp GDN z-0 / z-0 (view) chain).
+        if (view_ov_shape.is_static() && current.get_partial_shape().is_static() &&
+            current.get_partial_shape().to_shape() == view_ov_shape.to_shape()) {
+            if (std::getenv("GGML_OPENVINO_DEBUG_VIEW") != nullptr) {
+                fprintf(stderr, "ggml-openvino: viewdbg skip-already-shaped view=%s\n", view_name.c_str());
+            }
+            return current;
+        }
         // Stateful execution drops a leading size-1 axis, so `current` can be one rank lower
         // than the ggml shape metadata (view_stride/view_ggml_shape, always GGML_MAX_DIMS
         // entries) assumes. Shift any axis index built from that metadata down by the

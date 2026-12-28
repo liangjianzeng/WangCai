@@ -288,6 +288,10 @@ std::shared_ptr<Model> TranslateSession::translate_graph(const frontend::InputMo
         auto param_node = create_parameter(it.first, it.second);
         params.push_back(param_node);
         (*tensor_map)[it.first] = param_node;
+        if (std::getenv("GGML_OPENVINO_DEBUG_VIEW") != nullptr) {
+            fprintf(stderr, "ggml-openvino: param name='%s' shape=%s\n", it.first.c_str(),
+                    it.second.shape.to_string().c_str());
+        }
     }
 
     for (const auto & it : ggml_model_decoder->get_model_extra_inputs()) {
@@ -322,7 +326,17 @@ std::shared_ptr<Model> TranslateSession::translate_graph(const frontend::InputMo
         FRONT_END_OP_CONVERSION_CHECK(it != m_translator_map.end(), "Translation for operation type ", operation_type,
                                       " is not implemented.");
         NodeContext node_context(decoder, tensor_map, node_idx, this);
-        ov::OutputVector converted_outputs = it->second(node_context);
+        ov::OutputVector converted_outputs;
+        try {
+            converted_outputs = it->second(node_context);
+        } catch (const std::exception & e) {
+            std::ostringstream oss;
+            oss << node_context.get_output_shape();
+            GGML_LOG_ERROR("ggml-openvino: translate failed node_idx=%d op=%s op_case=%d name=%s out_shape=%s: %s\n",
+                           node_idx, operation_type.c_str(), decoder->get_op_case(node_idx),
+                           decoder->get_op_name(node_idx).c_str(), oss.str().c_str(), e.what());
+            throw;
+        }
 
         FRONT_END_OP_CONVERSION_CHECK(node_output_names.size() == converted_outputs.size(), "Number of ",
                                       operation_type, " outputs greater than number of converted outputs, which are ",
