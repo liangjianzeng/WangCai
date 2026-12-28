@@ -10,6 +10,13 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
 
 此处累积已入库、随下一版发布的改动。
 
+### 228V 施工 —— 傍晚⑨「内存装不下」口径勘误：20.27 GiB n-gram 表可 NVMe 懒加载（2026-12-28 下午⑩）
+
+- **勘误**：用户质询触发复核。傍晚⑨①把双 shard 文件总字节 34.74 GiB 直接当「必须匿名驻留」，漏了方案 §7.3/§17.1 既有定案——shard2（n-gram 表）走 NVMe mmap＋按需换页。「34.74 GiB＞31.65 GiB 装不下」对生产形态不成立：§17.1 三分账实测（CPU 20,752 MiB n-gram 换页／Vulkan0 13,373 MiB／Vulkan_Host 970 MiB）下 17.63 t/s 可跑；228V native 臂 RSS 9.7–13.1 GiB 佐证。
+- **逐张量解析实锤**：shard2 n-gram Q8_0＝单张量 `per_layer_token_embd.weight`（20,480,458,752 元素／21,760,487,424 B＝20.27 GiB，可换页）；shard1＝14.47 GiB（MoE 专家 11.40 GiB＋embed/head 1.40 GiB＋blk.rest 1.04 GiB＋MTP 0.45 GiB＋ssm 0.17 GiB＋ple 21 MB，911 张量字节账闭合）。
+- **口径收窄**：纯 NPU 对照路线 `bad allocation`/`DEVICE_LOST` 仍成立，根因改述为「NPUW 编译/执行段把权重提取为 host 缓冲时与 KV/编译缓冲叠加越过物理内存」；「推迟而非消除内存墙」判定保留（memopt 探针 2.27→23.50 GB 实测）。
+- **主线影响**：双视图预算（GPU base mmap＋n-gram NVMe mmap＋trunk 视图 2.11 GiB host 缓冲）可纳入 31.65 GiB 内 ⇒ 内存准入不再是主线独立否决项；P2 真门槛收敛为 HC/QSA translator＋H5 双上下文编排。落账：`docs/证据_NPU_trunk视图物料_2026-12-28.md` §1/§1.1/§1.2、台账 2026-12-28 下午⑩。
+
 ### 228V 施工 —— 回归双视图主线：准入核实＋542 张量 NPU trunk 转换视图物料（2026-12-28 傍晚⑨）
 
 - **准入核实**：模型双 shard 合计 37,298,401,760 B（34.74 GiB）＞ 228V 物理内存 31.65 GiB；此前 P2/NPU 全模型探针属 §2.0 行 27「纯 NPU 对照路线」而非主线双视图；`tools/configure.ps1` 为 `-DGGML_VULKAN=OFF`，`ggml-openvino.cpp` 仅允许单台 OV 设备 offload ⇒ GPU+NPU 必须双上下文（§6.2/§6.3）。
