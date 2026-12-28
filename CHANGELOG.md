@@ -10,6 +10,13 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
 
 此处累积已入库、随下一版发布的改动。
 
+### 228V 施工 —— 审查核验与止损结案：§8 P2 落 L0，固化静态/分片修复快照（2026-12-28 午间⑦）
+
+- **核验**：只读审查单 H1–H5／M1·M2 属实（目标 288V/388H 与仅 228V 裁定错配、收益双通道无兑现路径、H3 论证链失准、H4 测量链自损、H5 无止损预算）；两处基线已更新——P3/cpu_static 后续 k6x 出 3 token `TheTheThe`（非语义；stock b13718 纯 CPU 同 GGUF 同 prompt 出 `Paris`），c6f/c6g 定位 decode 末 3 个 OV 子图 `static-earlyout ntok=1 asz=-1` 后 CPU MoE `MUL_MAT_ID` 越界（`ggml-cpu.dll+0x3863`）。
+- **固化**：提交 `c87344e`（22 文件/1718 行），含 12-28 四项引擎修复（跨分片别名发布连续根、static 下 `is_output_idx_leaf` 不再误标 dynamic、零维 `get_shape` 钳位、空输入私有零张量）及诊断打印；pinned `src/llama` 保持 `abb76ab` 不提交以保 `mk_overlay.ps1` 校验；备份 `D:/MyLLM/bench/freeze_20261228/`；摘除 `ggml-cpu.c` 的 `GGML_CPU_TRACE` 并重编 `ggml-cpu.dll`。
+- **落点**：按预注册 Stop 纪律与仅 228V 裁定，**§8 P2 正式落 L0（整条 NPU verify 关闭，资源留 GPU）**；诚实口径＝P2/npu 在 `compile_model(NPU)` 段 fastfail、0 token，未取得 lowering 结局，属止损结案而非表内「GDN/HC/QSA 任一不过」实测命中；判读规则未改，仅回填实测列。旧锚 `03137b80…` 作废。
+- **后续**：资源转 GPU-only 生产化（192K＋Q8_0 KV＋DFlash2 n3 → 17.63 t/s、needle 12/12；B11 接受率矩阵）；L1–L3 仅作条件分支（补 288V/388H＋外置功率计后再评）；H10 能效、H13 SKU 误判（`4000–4999` 误落 Panther Lake）入治理清单，不阻塞本轮结案。
+
 ### 228V 施工 —— P3/cpu_static 对照臂：翻译/构图层零长 Slice→Reshape 异常（非 NPU 专属）（2026-12-27 晚间⑥）
 
 - **执行**：`b3_probes.ps1 -Probes P3 -OutRoot p3_cpu_k5`（`GGML_OPENVINO_DEVICE=CPU`＋`FORCE_STATIC=1`，dev `OPENVINO0`，同锚 `03137b80…`）。1m43s，exit 0 但 hits={}（0 token）。
