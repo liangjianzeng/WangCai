@@ -12,6 +12,12 @@
 > 托盘驻留、Agent 回归、便携包 + Inno Setup 安装器。
 > **v0.0.6 · 2026-11-08** —— 装机版引擎根因修复、NPU 世代自适应（Ultra 一/二/三代）、语音
 > ASR&TTS 重构、4B 包线墙实测收口。
+> **v0.2.0 · 2026-12-26 → 12-29 战役中（WangCai 2.0）** —— 第二靶机 228V（Ultra 5 228V / Arc 130V）
+> 上开「NPU+iGPU 双上下文 split-verify」战役：GPU base 全量＋NPU trunk-only verify（HC=a 301 张量
+> 视图，1.772 GiB）。H5C 败相战役 npu12→59 把战线从编译段硬崩推进到 **prefill 在 NPU 真跑通、
+> decode 图全 chunk translate+compile 干净**；主阻塞收窄到 decode NPUW blob 装载第 3 chunk
+> （配置杠杆证伪 9 连，下一步转 IR 静态审计）。整夜修复链 13 文件＋4 新算子固化入库。
+> 复盘审查与败相台账：[docs/复盘审查_npu加GPU_wangcai2.0_2026-12-29.md](docs/复盘审查_npu加GPU_wangcai2.0_2026-12-29.md)。
 > **2026-11-10 · 生图整合** —— 聊天区 🎨 chip /「/图」直连 Unsloth Studio 文生图
 > （Qwen-Image-2.1-Turbo，1024² 实测 17–29 s），智能体 `generate_image` 自主配图；
 > Windows 本机/局域网/Tailscale、Linux 远端两端同一入口（方案
@@ -96,6 +102,7 @@ WangCai 的判断是：这是一道**工程**鸿沟，不是硬件鸿沟。
 | **生图整合（2026-11-10）** | ✅ **Win/Linux 双端可用，同一份 Dart**：聊天区两入口——🎨 chip /「/图 提示词」确定性直调（不经 LLM，简单聊天模式可用、零 token）+ 智能体 `generate_image` 工具（LLM 判断该配图时自主调用，未启用/断连不注册、不幻觉）。服务端 = Unsloth Studio OpenAI 兼容 `POST /v1/images/generations`（Qwen-Image-2.1-Turbo Q5_K_M 8 步 Turbo；1024² 实测 17–29 s、2048² ≈105 s，n≤4 单飞队列串行），seed/尺寸/耗时随消息落库可溯源复现；设置「API 接入 → 图像生成」测连接绿灯，断连 chip 置灰带原因；图片复制/另存三处入口（动作行 / 右键 / 全屏预览）。Windows 本机 `127.0.0.1:8888` 或 Tailscale 远端均可（tailnet 内填 **http** 方案） |
 | **生图主线升级「8899 壳一实例三角色」+ 扩写确认流（2026-11-12/13）** | ✅ **扩写流全链路实测交付**：`tools/imagegen-server` 8899 壳新增 `/v1/chat/completions`——扩写、轻量聊天（与生图共用同一份常驻 Qwen3-VL），主推链路，unsloth 8888 保留可选（其 TE 拆头不可扩写，源码实证在壳 README）。🎨/「/图」两态化：口语先经 `ImagePromptRewriter` 扩写 → **确认卡**（可编辑/🎨 生图/用原话/重扩）→ 确认才出图；扩写不可用/超时自动直发**永不阻塞**；开关与扩写模型档在设置「图像生成」节；智能体 `generate_image` 不过确认流（自主回合不卡人机）。**实测**：chat 真端点非流式/流式绿（**int4 TE 上卡 2.0s/80token**；CPU 档 20.8s、显存 0 MiB）、壳契约 25/25、app 新用例 21/21 + 全量回归绿；TE bf16 17G 实证 16GB 卡 bf16 上卡不可行 → **生图档已收口**：`QI_TE_INT4=1`（TE nf4 6.3G 常驻）+ DiT GGUF 5.4G + VAE，**1024² 连续两张 37~39s/张、显存峰值 13.9G 无增长**（壳 README 收口记录节） |
 | **生曲主线：ACE-Step 1.5 音乐生成全链路（2026-11-16）** | ✅ **真机验证收口**：`tools/musicgen-server` :8900 **启动壳**直连 ACE-Step 1.5（**MIT**，词曲唱一体）原生异步 API——`release_task` → 轮询 → `/v1/audio` 下载，端点零重实现；扩写在模型内（`/format_input` 5Hz LM），app 侧零扩写代码。聊天区「**/曲 描述**」→ 确认卡（服务端 LM 歌曲蓝图：风格+歌词可编辑/🎵 生曲/用原话/重扩）→ 出歌 → **气泡内播放器**（audioplayers 零新依赖，genMeta `kind=='music'` 分流）；智能体 `generate_music` 工具同款纪律。**实测（5060Ti）**：模型 ModelScope 9.6GB 直连 12.5min、GPU **5.9G 常驻**、smoke 8/8、10s 样本热机 **14.1s**、**120s 中文歌词完整歌 ~100s**（120.02s/48kHz stereo/128kbps 实证）；app 新用例 32/32 + 全量回归 1533 绿。**与生图栈 16GB 显存互斥错峰**（13.9G+8-9G>16G）。方案 docs/music-gen-integration-plan.md · 壳 README 口径 |
+| **WangCai 2.0 · NPU+iGPU 双上下文（228V 靶机，v0.2.0）** | 🟡 **战役中（2026-12-26→29）**：228V 靶机（Ultra 5 228V / Arc 130V / 31.65 GiB）split-verify——GPU base 全量前向＋NPU trunk-only verify 投机校验。trunk 视图 HC=a 收缩（542→301 张量 1.772 GiB；NPU 实占 1814 MiB 预登记）；H5-B 主干路径首次走通（40 层全过）→ H5C 败相战役 npu12→59（47+ 轮单杠杆纪律）：**prefill 在 NPU 首次真跑通**（npu50，23 token 分 3 chunk）、**decode 图全 4 chunk translate+compile 干净**（npu51–53）；CONT 家族八轮根因链 SOLVED。主阻塞＝decode NPUW blob 装载第 3 chunk 确定性 `Graph is unavailable`（配置杠杆证伪 9 连，下一步转 chunk-3 decode IR 静态审计）。整夜修复链 13 文件 +445/−87＋4 新算子（cont/cpy/gated_delta_net/reshape）固化入库（复盘 R1 闭环）。⚠️ decode 尚未出 token、收益门未开：[复盘审查](docs/复盘审查_npu加GPU_wangcai2.0_2026-12-29.md) |
 
 精度主缺陷的完整攻坚记录是这个仓库最有价值的资产之一：从"logits 被压平、K 缓存第 0 行错八个
 数量级"出发，历经 scatter / conv 算子 / DQ / RMS 池化 / 广播 tile 一连串被证伪的假设，最终钉死在
@@ -132,7 +139,9 @@ token 严格判据待复测（48 token 三问验收已全对）。
 
 **世代口径**：以上全部数字来自 NPU 3720（Ultra 一代）**一台实机**；Ultra 二代（3820）/ 三代（4000 系）
 **没有实机、未实测**——App 按「保守起步 + 该机实测上探」自适应（[docs/npu-adaptation.md](docs/npu-adaptation.md)），
-拿到二/三代实机之前，别把这张表外推到别的机器上。
+拿到二/三代实机之前，别把这张表外推到别的机器上。2026-12-26 起另有 **228V 靶机**（Ultra 5 228V /
+Arc 130V）承载 WangCai 2.0 双上下文战役（v0.2.0 线，另一模型线）——跨纪元，其数字与本表不互推
+（纪律：跨纪元只看量级）。
 
 ## 实测数据
 
@@ -405,6 +414,7 @@ src/llama/            vendored 的 llama.cpp（.gitignore 排除，由 bootstrap
 | [路线图](docs/roadmap.md) | 先精度、再吞吐、然后全模态 |
 | [助手 v0.0.2 设计](docs/assistant-v0.0.2-design.md) | 壳架构、引擎注册表、路由策略、M1–M4 DoD |
 | [生图整合方案](docs/image-gen-integration-plan.md) | Unsloth Studio 客户侧：双入口、落盘/seed 口径、远程接入与验收 |
+| [WangCai 2.0 复盘审查](docs/复盘审查_npu加GPU_wangcai2.0_2026-12-29.md) | NPU+iGPU 双上下文战役时间线、技术位置、审查发现 R1–R8 与下一步（v0.2.0 战役中） |
 
 ## 硬件要求
 
@@ -423,6 +433,7 @@ Unreleased 段的日期是"该改动在硬件上被验证的日期"）。
 
 | 版本 | 日期 | 要点 |
 |---|---|---|
+| **0.2.0（战役中）** | 2026-12-26 → 12-29 | **WangCai 2.0 · NPU+iGPU 双上下文 split-verify**（228V 靶机 Ultra 5 228V / Arc 130V）：方案评审 13 项整改闭环 → 金丝雀纯 NPU 首绿 → H5-B trunk-only 图首轮走通（HC=a 301 张量视图 1.772 GiB）→ **H5C 败相战役 npu12→59**（47+ 轮单杠杆纪律）：prefill 在 NPU 首次真跑、decode 全 chunk 编译干净、CONT/rms_norm/GDN_REF/fill token 轴家族逐个钉死、npu42 纯常量 Result sink 根因定案；主阻塞收窄到 decode blob 装载第 3 chunk（配置杠杆证伪 9 连，转 IR 静态审计）。整夜修复链 13 文件 +445/−87＋4 新算子（cont/cpy/gated_delta_net/reshape）固化入库；复盘审查（R1–R8）与败相台账 CSV 归档；B 设计文档补 §3.5（verify 判据改 T1' 决策翻转率）；工具 4 件（IR 静态审计/IR 探针/手工编译链接配方）。⚠️ 未收官：decode 未出 token、收益门未开、"vector too long" 欠根因注脚 |
 | Unreleased | 2026-11-09 → 11-12 | **生图整合**（🎨 chip /「/图」+ 智能体 `generate_image`，Unsloth Studio 直连，Win/Linux 双端）、**Linux 打包链**（deb + tar.gz，x64/ARM64，CJK/emoji 字体与窗口图标补漏）、**4B 兜底准入**（问题模型自动收敛到实测安全档，先保可用）、SearXNG 配置折叠化、**首启转圈三层修复 + Linux 数据家 XDG 化**、**Debian 10/UOS 兼容构建通道**（buster chroot + readelf 版本闸）；**2026-11-11 六件重出包**——以上改动全部并入 0.0.6 产物（Windows 双件 + Linux 四件，链接见[下载安装](#下载安装windows--linux)段）；**2026-11-12 生图主线升级**——8899 壳「一实例三角色」（`/v1/chat/completions` 与生图共用一份常驻 Qwen3-VL）+ **提示词扩写确认流**（确认卡可编辑/用原话/重扩，失败自动直发永不阻塞）。逐条见 [CHANGELOG.md](CHANGELOG.md) Unreleased 段 |
 | [0.0.6](CHANGELOG.md) | 2026-11-07 → 11-08 | **装机版引擎根因修复**（engines.json「缓存不夺权」+ PATH 前置重建修「NPU 引擎不可用」、退出 c000041d/WER 卡顿修复、`app.log` 黑匣子日志）；**4B 重估轮**（Qwen3-4B「1.3 t/s」翻案为 bench 口径 8.15/10.82、ctx>512 包线墙实测钉准、P14e 杠杆跨模型迁移 +33%）；并入 2026-11-05→07 批次：**NPU 世代自适应**（一/二/三代探测 + clamp 链 + 实测上探闭环）、**语音 ASR&TTS 重构 M0–M3**、**路由两档制**、**NPU 视觉引擎修复**、**4B admission 收紧族**（Spark 深上下文拦 / Qwen3.5 编译禁入 / MiniCPM5 禁入）、**模型清单扩容**（neohorse-1-4b / qwen3.5-2b + 下载契约 6 预置） |
 | [0.0.5](CHANGELOG.md) | 2026-11-05（tag 11-06） | 引擎线合流收官：P15–P20 入册（`KV_HOST_WRITE` 翻转修复、chunk 自动升档）、16K 深上下文预设、引擎按需安装改 **zip 流式解包**（修 CUDA 800MB+ 包下载完成即崩）；侧边栏常显收窄 |

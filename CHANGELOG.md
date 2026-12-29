@@ -10,6 +10,18 @@ Unreleased 段落里的日期是"该改动在硬件上被验证的日期"，不�
 
 此处累积已入库、随下一版发布的改动。
 
+### 228V 施工 —— H5C NPU 败相战役 npu12→59：prefill 首次真跑通、decode 全 chunk 编译干净；修复链固化入库＋复盘审查（2026-12-28 夜 → 12-29）
+
+- **战线质变（仓内首次）**：npu50 **prefill 在 NPU 真跑通**（23 token 分 3 chunk）；npu51–53 **decode 图全 4 chunk translate+compile 干净**（图翻译 26707 行 0 failed）。12-28 午曾按预注册纪律落「§8 P2 → L0 止损结案」（NPU verify 关闭），用户令「npu+gpu 任务目标继续努力，不要停」重开后，经 12-28 晚 trunk-only 图改造（HC=a）与夜间 47 轮败相推进达成。
+- **CONT 家族八轮根因链 SOLVED**：view op_case=1 → dim_size 元数据错配 → end_val 钳制 → begin_val dist_from_end 重推导（`view.cpp`/`utils.cpp` 各 3 hits）。`ggml-decoder.cpp` rebind 修复（H5B-FIX）：cgraph 换图时重算 dynamic-dims/op_case/op_type/extra_inputs——旧图陈旧缓存使 conv_input VIEW→CONT 链读错 token 轴（dst=[1,1,8192,3] 撞物化 [1,1,8192,4/5]）。
+- **token 轴家族逐个钉死**：rms_norm/GDN_REF/fill 共性模式＝ggml 常量按捕获时 T 烤死 vs OV runtime T=1（复用 3 次）；npu37b translate 四变体全清零；npu42 根因定案（compile_for_success 预过滤拒唯一 NPU 设备＝10 个纯常量 @KVcur Result sink）；npu43 Vcur 零占位修复 → compile-done。
+- **主阻塞＝decode NPUW blob 装载**：第 3 chunk 确定性 `Graph is unavailable`（compiled_model.cpp:67）。配置杠杆证伪 9 连（fresh cache ×2、FOLD、ubatch、DQ、FUNCALL_ASYNC、WEIGHTS_BANK_ALLOC、FUNCALL_FOR_ALL、无缓存冷编译）；FOLD=YES 绕装载但 decode 编译触发 unordered_map（与 npu15 旧签名冲突未消）。失败确定性按 chunk 复现、与配置无关 → 根因越来越像 IR/图侧结构问题；下一步＝chunk-3 decode IR 静态审计（复用 `tools/audit_ov_ir_zero_input.py` 思路）。
+- **「vector too long @create_infer_request」（npu44–49）按未复现结案**：六杠杆证伪后靠图改动消失，属「未解释的消失」——登记为条件性残留风险（复盘 R4），欠根因注脚；DEBUG_STACK 探针已就位待复发。
+- **固化入库（复盘 R1 闭环）**：整夜修复链 13 文件 +445/−87（含 3 docs 口径同步）＋4 新算子文件（`cont.cpp`/`cpy.cpp`/`gated_delta_net.cpp`/`reshape.cpp`）＋manifest.csv 重哈希＋`qwen4exp.cpp` 提交；新工具 4 件（`audit_ov_ir_zero_input.py` NPUW compile_for_success 静态审计／`ov_ir_probe.py` IR 直连编译探针／`compile_unity9_manual.bat`＋`link_llama_manual.bat` 手工编译链接配方）。
+- **文档归档**：败相台账 CSV（npu12–58）入库；复盘审查（R1–R8 八项发现＋P0–P2 下一步优先级＋npu59 结案增量）入库；B 设计文档补 §3.5——verify 判据由「沿用 §6.2 保真度门」改为 **T1' 决策翻转率 f**（结构性偏差下 top-1 一致率不可期望；先观测分布、再收益反推上限、后人类门拍板）；7.4 预算表回填 h5c 实测（NPU model 1814 MiB，542→301 收缩 −368 MiB 自洽，blessed 复测待补）；P2 决策表口径同步 301 张量。
+- **收益口径（12-29 00:03 重校准）**：带宽假设被 P11 剖析证伪 → 变量改为算子/launch 数；trunk verify ≈50–60 ms vs 藏入窗口 56 ms，赢面仍薄；收益门（T1 同轮计时/PROFILING=2）一轮未跑。
+- **README 挂 v0.2.0**：WangCai 2.0 · NPU+iGPU 双上下文战役位（头部里程碑＋当前状态表＋版本更新历史＋世代口径补注）。
+
 ### 228V 施工 —— H5-B 首轮落地：trunk-only 图构建主干路径首次走通（2026-12-28 晚⑯）
 
 - **拍板落地（HC=a／QSA 补查 norm）**：HC 路径 a——`tools/make_trunk_view.py` 加 `--drop-hc`，241 个 HC 张量（hc_attn_{norm,up,down_inject}×40＋hc_ffn_{norm,up,down_inject}×40＋output_hc_norm）移出 NPU 视图，视图 2.109→**1.772 GiB**（542→301 张量），`trunk_view_L2_h5c_base.gguf`（1,913,236,192 B）；QSA——`qwen4exp.cpp` 回退判定补查 `index_q_norm`/`index_k_norm`（与 HC 同构），QSA 权重维持 GPU-only，verify 上下文走 dense attention 回退。
