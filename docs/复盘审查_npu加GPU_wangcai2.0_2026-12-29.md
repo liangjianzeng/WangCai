@@ -186,3 +186,15 @@ D 盘余 118.5 GB（已用 533.4）；ov_cache_npuw 81 GiB/233 blobs（OPTIMIZE_
 **判定边界（审查 #1 建议②接纳）**：T2＝**触发消除型回避**——blob-load 签名（Graph is unavailable，npu60 臂）经冗余 decode 编译消除而回避；**unordered_map 家族（npu15/npu56/npu61）单独登记为驱动/插件层独立根因，T2 未修根因、判定不声称根因已修**。npu63 判定（-ub 6 臂）：unordered_map 子阶段同样经触发消除回避（npu61 失败点经 decode-pass HIT 通过，签名未复现）——**支持「触发条件＝冗余 decode 编译累积」**；驱动/插件层独立根因维持单独登记（若未来非 T2 路径下复现，单独开轮钉死）。
 
 **数值正确性不在 T2 判定内**：生成文本「//」为退化输出（trunk-view 切片模型＋2 token 预算），属 V1 数值对拍范畴（logits/KV/状态三档，HC=a 恒等退化路径首验）。
+
+### 8.9 V1 参照 landscape 映射：三路径全阻塞（轮 6，纯调查）
+
+T2 闭环后进入 V1 数值对拍（目标「数值正确」需独立参照后端）。三参照路径逐一探测（均 greedy `--temp 0` 实核生效），全部阻塞、根因钉死：
+
+1. **OV-CPU 设备路径**（`GGML_OPENVINO_DEVICE=CPU`）：崩溃 0xC0000005——`hc_identity-0 (view) (cont)#n4` translate failed「Cannot get length of dynamic dimension」（dimension.cpp:208）。**根因＝CPU 设备图为动态图**（token 轴动态：物化输入 `[1,?,4,2048]` vs 期望 `[1,1,?,2048]`，hc 维未折叠），NPU 为静态图（`[1,2,4,2048]`）；cont-fallback 守卫静态限定（G1 链覆盖静态失配，npu62b 触发 89 次、CPU 动态路径 0 次）→Reshape 动态输入＋静态目标抛异常。
+2. **纯 ggml CPU**（`-ngl 0` 变体）：同签名崩溃——权重/KV/RS 确在 CPU（CPU_Mapped 2784 MiB），但 **fork 算子分配按设计将 HC/注意力算子路由 OV 后端**（「layer 3 assigned to CPU but Flash Attention assigned to OPENVINO0」）——trunk 算子＝架构性 OV 后端算子，纯 CPU 参照不可达于 flags。
+3. **OV-GPU 路径**：0xC0000409——「NPU-only build: OpenCL/GPU path is disabled」。**根因＝fork 构建 stub 掉 GPU/CL 远程上下文路径**（`ov_opencl_shim.hpp`，构建环境缺 Khronos CL/cl2.hpp 绑定）；**OV 运行时实有 `openvino_intel_gpu_plugin.dll`**（GPU 插件存在、Arc 130V 可枚举）——un-stub＝构建级杠杆，兼为 split-verify「GPU base」半边前提。
+
+**杠杆候选（轮 7）**：A＝修 OV-CPU 动态视图解析（hc 折叠在动态图生效或 cont-fallback 扩展动态情形）；B＝查 CPU 图能否静态编译（配置面存在则 G1 修复直接适用，与 A 同调查域）；C＝un-stub GPU 路径（重，兼解锁 GPU base）。
+
+**审查 #2 口径接纳**：V1/V2 测量口径先定稿再跑（冷/暖分列；收益模型对拍 verify 单步 ≈50–60 ms 量级口径，588s 级冷编译数字不得误读为稳态）；冒烟升级小真实任务（对拍用真实短题替代「你好」）。
