@@ -410,16 +410,24 @@ struct ov_decode_singleton {
 };
 
 static std::mutex g_decode_singleton_mutex;
-static std::shared_ptr<ov_decode_singleton> g_decode_singleton;
+
+// [T2] The slot is intentionally leaked (heap, never freed): destroying the CompiledModel from
+// static destruction runs after the NPU driver UMD began teardown -- npu62 exited with a fastfail
+// inside npu_level_zero_umd.dll. Process exit reclaims the resources.
+static std::shared_ptr<ov_decode_singleton> & decode_singleton_slot() {
+    static auto * slot = new std::shared_ptr<ov_decode_singleton>();
+    return *slot;
+}
 
 static std::shared_ptr<ov_decode_singleton> decode_singleton_match(const std::string & device, bool is_static,
                                                                    bool is_stateful, int ctx_per_seq) {
     std::lock_guard<std::mutex> lock(g_decode_singleton_mutex);
-    if (!g_decode_singleton || g_decode_singleton->device != device || g_decode_singleton->is_static != is_static ||
-        g_decode_singleton->is_stateful != is_stateful || g_decode_singleton->ctx_per_seq != ctx_per_seq) {
+    auto & slot = decode_singleton_slot();
+    if (!slot || slot->device != device || slot->is_static != is_static ||
+        slot->is_stateful != is_stateful || slot->ctx_per_seq != ctx_per_seq) {
         return nullptr;
     }
-    return g_decode_singleton;
+    return slot;
 }
 
 static std::string dynamic_graph_signature(const ggml_cgraph * graph,
@@ -2589,7 +2597,7 @@ enum ggml_status ov_graph_compute_static(ggml_cgraph * cgraph, const std::shared
                 t2_pub->is_static = is_static;
                 t2_pub->is_stateful = stateful;
                 t2_pub->ctx_per_seq = m_params.ctx_per_seq;
-                g_decode_singleton = t2_pub;
+                decode_singleton_slot() = t2_pub;
                 if (std::getenv("GGML_OPENVINO_DEBUG_VIEW") != nullptr) {
                     fprintf(stderr, "ggml-openvino: [T2] decode-singleton POPULATED (prefill-pass decode half)\n");
                     fflush(stderr);
@@ -2707,7 +2715,7 @@ enum ggml_status ov_graph_compute_static(ggml_cgraph * cgraph, const std::shared
                     t2_pub->is_static = is_static;
                     t2_pub->is_stateful = stateful;
                     t2_pub->ctx_per_seq = m_params.ctx_per_seq;
-                    g_decode_singleton = t2_pub;
+                    decode_singleton_slot() = t2_pub;
                     if (std::getenv("GGML_OPENVINO_DEBUG_VIEW") != nullptr) {
                         fprintf(stderr, "ggml-openvino: [T2] decode-singleton POPULATED (decode pass)\n");
                         fflush(stderr);
