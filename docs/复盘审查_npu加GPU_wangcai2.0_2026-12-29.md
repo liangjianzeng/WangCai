@@ -198,3 +198,15 @@ T2 闭环后进入 V1 数值对拍（目标「数值正确」需独立参照后�
 **杠杆候选（轮 7）**：A＝修 OV-CPU 动态视图解析（hc 折叠在动态图生效或 cont-fallback 扩展动态情形）；B＝查 CPU 图能否静态编译（配置面存在则 G1 修复直接适用，与 A 同调查域）；C＝un-stub GPU 路径（重，兼解锁 GPU base）。
 
 **审查 #2 口径接纳**：V1/V2 测量口径先定稿再跑（冷/暖分列；收益模型对拍 verify 单步 ≈50–60 ms 量级口径，588s 级冷编译数字不得误读为稳态）；冒烟升级小真实任务（对拍用真实短题替代「你好」）。
+
+### 8.10 杠杆 B 命中→参照解锁＋V1 输出级 MATCH＋深档判定（轮 7）
+
+**杠杆 B 命中（纯配置面，零代码）**：fork 自带 `GGML_OPENVINO_FORCE_STATIC`（utils.cpp L3124 `is_static = is_npu() || FORCE_STATIC`；L1946 注释明示设计意图＝在 CPU/GPU 跑静态形状路径以隔离翻译 bug 与 NPUW/驱动问题）。`DEVICE=CPU + FORCE_STATIC=1` 探针 PASS（exit=0，T2 标记 11，CHUNK 2/13/6/4，干净退出）——**OV-CPU 静态图＝最干净参照解锁**（同后端代码、仅设备差；G1 静态修复直接适用）。动态图视图解析 bug 仍在（workaround 非修复），登记不变。
+
+**V1 输出级判定：MATCH**。g02_arith 真实任务 prompt（46 渲染 token，CHUNK 2/13/29/4），greedy -n 16 双臂顺序：CPU-static 臂与 NPU 臂生成序列完全相同（「3333333333333333」，16×"3"），双臂均干净退出（exit=0）。决策翻转率 0（B 设计 T1' 口径）。诚实注记：退化解码重复（切片模型吸引子）使输出级 match 信号偏弱——重复易对齐。
+
+**DUMP_BIN 深档判定：结构一致档 PASS／数值档 INCONCLUSIVE**。双臂 -n 2＋`GGML_OPENVINO_DUMP_BIN` 各 820 文件；对比 ok=175（bitwise=113）/diff=215/missing=40。结构档：prefill_0-3（328 对）序列/形状/类型全对齐（struct=0），cache_k 双臂 bitwise 全零，NaN 占位位置一致；**NPU decode 图输出集＝CPU 减 20 纯 cache_k/v**（KVcur 视图路径，设备相关图构成——新登记）。数值档：dump 点（OV infer 后即读）＝**写回前缓冲区**——cache_r/cache_s 未初始化垃圾（深层 1e13-1e25）、logits/hc 大多 NaN；实值由 ggml 侧在 compute call 后物化（CPU prefill_1 唯一有限 logits＝物化伪像）。**深档数值验证需 ggml 侧 post-compute dump 钩子（代码改动杠杆）**——现有 DUMP_BIN 无法提供逐元素数值证据。
+
+**性能口径（冷编译）**：NPU prompt 17203-17338 ms/t vs CPU-static 1171-1192 ms/t（~10x）；NPU decode 1.9 t/s vs CPU 5.0 t/s（~2.6x）。NPU 此 workload 慢于 CPU——收益门（V3）倾向止损方向，但需正规 v(M) 曲线＋预注册门（00:03 校准：赢面薄、同活同价仍输纪律）。
+
+**审查 #3 接纳**：①dump 配方对齐建议——根因已钉死为 dump 点语义（prefill 档配方/序列已对齐），非配方错位；②V1/V2 并行——接纳（V2 计时不依赖数值参照）；③进程卫生——dump 臂已退出，2356 僵尸待重启回收（WS=0 无害）。轮次预算提醒（V1 杠杆 ≤3 轮）——实际 1 轮内参照解锁（FORCE_STATIC 配置面命中），预算未触顶。
