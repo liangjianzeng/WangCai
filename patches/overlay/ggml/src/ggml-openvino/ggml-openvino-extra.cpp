@@ -228,6 +228,10 @@ void ggml_openvino_device_config::init() {
         // instead of the default F16 constant (see ggml_openvino_get_requant_type): halves the
         // per-step lm_head read (~524 MB f16 -> ~131 MB u4), at a top-1 accuracy cost to measure.
         "GGML_OPENVINO_REQUANT_EMBD_Q4",
+        // [H5C-R5] 1 = requantize output.weight (lm_head, 540 MB Q8_0_C by default) to grouped u4
+        // (Q4_0_128, 286 MB) on the NPU. Cuts ~254 MB of the per-pass weight stream (~6 ms at the
+        // measured ~41 GB/s effective NPU bandwidth); accuracy/acceptance cost must be gated.
+        "GGML_OPENVINO_REQUANT_OUTPUT_Q4",
         "GGML_OPENVINO_DISABLE_KV_STATE_RELAYOUT",
         // Build the precise (but O(n_nodes)) graph cache key. Needed by op tests.
         "GGML_OPENVINO_FULL_GRAPH_KEY",
@@ -536,6 +540,14 @@ std::optional<ExtraQuantType> ggml_openvino_get_requant_type(const ggml_tensor *
                     : ExtraQuantType::Q8_0_C);
     }
     if (strncmp(tensor->name, "output.weight", 13) == 0) {
+        // [H5C-R5] output.weight (lm_head) is Q8_0_C (540 MB) by default and read in full on every
+        // pass: ~17 ms of the 40.4 ms fixed cost per verify pass, the single largest streamed tensor.
+        // Opting it into the same grouped u4 layout the rest of the NPU weights use (Q4_0_128,
+        // 4.5 bpw -> 286 MB) saves ~254 MB/pass. Gated off by default; accuracy gate decides.
+        if (ggml_openvino_is_npu() && ggml_openvino_getenv_int("GGML_OPENVINO_REQUANT_OUTPUT_Q4") &&
+            tensor->ne[0] >= 128) {
+            return ExtraQuantType::Q4_0_64;
+        }
         return ExtraQuantType::Q8_0_C;
     }
     // By default Q6_K/Q5_K are requantized to Q8_0_C, which *inflates* 6- and 5-bit weights to 8

@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cinttypes>
+#include <cstdlib>
 
 // bad metadata must be catchable: GGML_ASSERT aborts the whole process
 static void qwen4exp_require_nonzero(const llama_model_loader & ml, llm_kv kid, uint32_t value) {
@@ -647,7 +648,19 @@ llama_model_qwen4exp::graph::graph(const llama_model & model, const llm_graph_pa
     cb(cur, "result_norm", -1);
     res->t_embd = cur;
 
-    cur = build_lora_mm(model.output, cur, model.output_s);
+    // [H5C-NOHEAD] split-verify timing probe: in split-verify the GPU base computes the logits,
+    // so the NPU trunk leg never needs the lm_head projection (output.weight is a 540 MB Q8_0
+    // read on every pass, ~13 ms at the measured ~40 GB/s NPU effective bandwidth). With
+    // WANGCAI_TRUNK_NO_HEAD=1 the projection is skipped and the logits are a zero-padded
+    // [n_vocab, T] view of `cur` (still depends on cur, so nothing upstream is dead-code
+    // eliminated). Output tokens are meaningless under this probe; the timing is exact.
+    if (getenv("WANGCAI_TRUNK_NO_HEAD") && atoi(getenv("WANGCAI_TRUNK_NO_HEAD")) != 0) {
+        const int64_t n_pad = (int64_t) model.vocab.n_tokens() - n_embd;
+        ggml_tensor * pad = ggml_fill(ctx0, ggml_new_tensor_2d(ctx0, GGML_TYPE_F32, n_pad, cur->ne[1]), 0.0f);
+        cur = ggml_concat(ctx0, cur, pad, 0);
+    } else {
+        cur = build_lora_mm(model.output, cur, model.output_s);
+    }
     cb(cur, "result_output", -1);
     res->t_logits = cur;
     // [H5B-MILESTONE] graph() fully built (see graph() enter)

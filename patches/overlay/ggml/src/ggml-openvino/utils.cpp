@@ -2063,7 +2063,11 @@ enum ggml_status ov_graph_compute_static(ggml_cgraph * cgraph, const std::shared
     // [H5C-R4] Chunk-scope the decoder cache entry: every prefill chunk of the trunk graph has
     // the same n_nodes/first/last names, so without the chunk the key collided across chunk
     // sizes and only one chunk's decoder could be cached (alternating chunks thrashed).
-    key.chunk = prefill_chunk_size;
+    // [H5C-R4b] Decode passes have no chunk identity (prefill_chunk_size is meaningless for a
+    // 1-token decode pass), so key them at the canonical chunk 0: the prefill compile publishes
+    // its chunk-independent decode half under that key (see the alias block at the end of the
+    // compile branch), letting decode hit instead of recompiling the decode graph per token.
+    key.chunk = is_prefill ? prefill_chunk_size : 0;
     static const bool cache_enabled = !ggml_openvino_getenv_int("GGML_OPENVINO_DISABLE_CACHE");
     bool cache_hit = false;
 
@@ -2162,8 +2166,10 @@ enum ggml_status ov_graph_compute_static(ggml_cgraph * cgraph, const std::shared
         const bool prefill_half_ok =
                 entry->ptr_prefill && r_ctx->infer_request_cache_prefill.count(key) != 0;
         const bool decode_half_ok = entry->ptr && r_ctx->infer_request_cache.count(key) != 0;
+        // [H5C-R4b] A decode pass lives under the canonical chunk-0 key whose entry carries only
+        // the decode half (no prefill decoder), so it must not require the prefill half.
         cache_hit = cache_hit && (is_prefill ? (prefill_half_ok && (decode_half_ok || decode_levels_active))
-                                             : (prefill_half_ok && decode_half_ok));
+                                             : decode_half_ok);
         if (cache_hit) {
             // The reuse check must run against the decoder this pass will actually bind: with
             // decode levels active a prefill pass binds ptr_prefill while entry->ptr is null
@@ -2870,6 +2876,27 @@ enum ggml_status ov_graph_compute_static(ggml_cgraph * cgraph, const std::shared
                         fprintf(stderr, "ggml-openvino: decode prebuild skipped (unknown error)\n");
                     }
                 });
+            }
+        }
+        // [H5C-R4b] Publish the chunk-independent decode half under the canonical chunk-0 key so
+        // decode passes (which key at chunk 0) find it instead of recompiling per token.
+        if (cache_enabled && is_prefill) {
+            std::lock_guard<std::mutex> map_lock(r_ctx->ctx_mutex);
+            if (r_ctx->infer_request_cache.count(key) != 0) {
+                graph_key dkey = key;
+                dkey.chunk = 0;
+                std::shared_ptr<decoder_runtime_ctx> dentry;
+                auto dit = r_ctx->decoder_cache.find(dkey);
+                if (dit == r_ctx->decoder_cache.end()) {
+                    dentry = std::make_shared<decoder_runtime_ctx>(entry->mutex);
+                    r_ctx->decoder_cache[dkey] = dentry;
+                } else {
+                    dentry = dit->second;
+                }
+                dentry->ptr = entry->ptr;
+                r_ctx->infer_request_cache[dkey] = r_ctx->infer_request_cache[key];
+                r_ctx->ov_input_names_cache[dkey] = r_ctx->ov_input_names_cache[key];
+                r_ctx->ov_output_names_cache[dkey] = r_ctx->ov_output_names_cache[key];
             }
         }
     }
