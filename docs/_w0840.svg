@@ -1,0 +1,279 @@
+<svg viewBox="0 0 680 1520" width="100%" role="img" xmlns="http://www.w3.org/2000/svg">
+<title>WangCai 2.0 NPU+GPU 状态快照 详版 0840</title>
+<desc>颜色只表状态语义，节点带完成度数字；npu42 根因钉死后更新</desc>
+<defs>
+<marker id="arrowhead" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+<path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+</marker>
+</defs>
+
+<text x="40" y="34" class="th" fill="var(--foreground)" font-size="15">WangCai 2.0 NPU+GPU 状态快照 · 详版（08:40 · npu42 根因钉死）</text>
+<text x="640" y="34" class="ts" fill="var(--muted-foreground)" text-anchor="end">颜色＝状态语义 · 节点带完成度</text>
+
+<rect x="40" y="48" width="600" height="40" rx="8" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/>
+<circle cx="70" cy="68" r="6" fill="var(--viz-series-7)"/>
+<text x="82" y="68" class="ts" fill="var(--foreground)" dominant-baseline="central">完成</text>
+<circle cx="140" cy="68" r="6" fill="var(--viz-series-6)"/>
+<text x="152" y="68" class="ts" fill="var(--foreground)" dominant-baseline="central">进行中</text>
+<circle cx="220" cy="68" r="6" fill="var(--viz-series-8)"/>
+<text x="232" y="68" class="ts" fill="var(--foreground)" dominant-baseline="central">阻塞</text>
+<circle cx="290" cy="68" r="6" fill="var(--viz-series-9)"/>
+<text x="302" y="68" class="ts" fill="var(--foreground)" dominant-baseline="central">未开工</text>
+<text x="380" y="68" class="ts" fill="var(--muted-foreground)" dominant-baseline="central">总体 6/8 里程碑 · npu43 在跑</text>
+
+<text x="40" y="112" class="th" fill="var(--foreground)">一 · 架构主线：双上下文 verify-only</text>
+<g class="c-gray">
+<rect x="40" y="126" width="290" height="88" rx="8" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/>
+<circle cx="64" cy="144" r="6" fill="var(--viz-series-7)"/>
+<text x="78" y="144" class="th" fill="var(--node-text)" dominant-baseline="central">GPU base 上下文 · 生产态</text>
+<text x="60" y="166" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">Vulkan · IQ3_XXS 911 张量 · 192K KV</text>
+<text x="60" y="182" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">DFlash2 n3 草稿 · 17.63 t/s · needle 12/12</text>
+<text x="60" y="202" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">完成度 100% · 独立于本轮 NPU 结果</text>
+</g>
+<g class="c-teal">
+<rect x="350" y="126" width="290" height="88" rx="8" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/>
+<circle cx="374" cy="144" r="6" fill="var(--viz-series-6)"/>
+<text x="388" y="144" class="th" fill="var(--node-text)" dominant-baseline="central">NPU verify 上下文 · 施工中</text>
+<text x="370" y="166" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">OV/NPUW · trunk 301 视图 1.772 GiB</text>
+<text x="370" y="182" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">每步验 4 行 draft · KV 无状态每步搬</text>
+<text x="370" y="202" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">完成度 75% · 物料✓ 加载✓ 图链路 3/4 段</text>
+</g>
+<path d="M185 214 L185 240 L540 240 L540 216" fill="none" stroke="var(--muted-foreground)" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+<text x="360" y="234" class="ts" fill="var(--muted-foreground)" text-anchor="middle">GPU decode → DFlash2 草稿 4 行 → NPU verify trunk 前向 → CPU accept 记账</text>
+
+<text x="40" y="266" class="th" fill="var(--foreground)">二 · NPU 图链路四段（当前焦点＝②）</text>
+<g class="c-green">
+<rect x="40" y="280" width="140" height="64" rx="8" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/>
+<circle cx="62" cy="298" r="6" fill="var(--viz-series-7)"/>
+<text x="74" y="298" class="th" fill="var(--node-text)" dominant-baseline="central">① translate</text>
+<text x="56" y="318" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">26707 行 0 failed</text>
+<text x="56" y="334" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">完成度 100%</text>
+</g>
+<g class="c-red">
+<rect x="210" y="280" width="140" height="64" rx="8" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/>
+<circle cx="232" cy="298" r="6" fill="var(--viz-series-8)"/>
+<text x="244" y="298" class="th" fill="var(--node-text)" dominant-baseline="central">② 编译</text>
+<text x="226" y="318" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">根因已钉死 · 待修</text>
+<text x="226" y="334" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">decode 拒绝 · 50%</text>
+</g>
+<g class="c-green">
+<rect x="380" y="280" width="130" height="64" rx="8" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/>
+<circle cx="402" cy="298" r="6" fill="var(--viz-series-7)"/>
+<text x="414" y="298" class="th" fill="var(--node-text)" dominant-baseline="central">③ blob 装载</text>
+<text x="396" y="318" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">decode EXIT=0</text>
+<text x="396" y="334" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">完成度 100%</text>
+</g>
+<g class="c-gray">
+<rect x="540" y="280" width="100" height="64" rx="8" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/>
+<circle cx="562" cy="298" r="6" fill="var(--viz-series-9)"/>
+<text x="574" y="298" class="th" fill="var(--node-text)" dominant-baseline="central">④ 执行</text>
+<text x="556" y="318" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">0 token</text>
+<text x="556" y="334" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">0%</text>
+</g>
+<line class="arr" x1="180" y1="312" x2="208" y2="312" stroke="var(--border)"/>
+<line class="arr" x1="350" y1="312" x2="378" y2="312" stroke="var(--border)"/>
+<line class="arr" x1="510" y1="312" x2="538" y2="312" stroke="var(--border)"/>
+
+<g class="c-red">
+<rect x="40" y="356" width="600" height="58" rx="8" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/>
+<circle cx="64" cy="374" r="6" fill="var(--viz-series-8)"/>
+<text x="78" y="372" class="th" fill="var(--node-text)" dominant-baseline="central">主阻塞根因已钉死（npu42）：零输入子图被拒</text>
+<text x="60" y="390" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">decode IR 纯常量 10 个 @KVcur Result sink（prefill 为 0）· compile_for_success() 预过滤拒绝</text>
+<text x="60" y="406" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">已排除：旧缓存（npu41）、FOLD 内存压力（npu42）· 修法：消除 sink 或提供动态输入</text>
+</g>
+
+<text x="40" y="442" class="th" fill="var(--foreground)">三 · 引擎侧（llama.cpp B 线）</text>
+<g class="c-green">
+<rect x="40" y="456" width="290" height="76" rx="8" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/>
+<circle cx="64" cy="474" r="6" fill="var(--viz-series-7)"/>
+<text x="78" y="474" class="th" fill="var(--node-text)" dominant-baseline="central">B 主干构建 · 完成度 100%</text>
+<text x="60" y="496" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">40 层全过 · sched nodes=3392 splits=1</text>
+<text x="60" y="512" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">partial_load 542→301 视图加载实测通过</text>
+<text x="60" y="528" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">13 处改动全在 trunk-only NULL 保护模式</text>
+</g>
+<g class="c-red">
+<rect x="350" y="456" width="290" height="76" rx="8" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/>
+<circle cx="374" cy="474" r="6" fill="var(--viz-series-8)"/>
+<text x="388" y="474" class="th" fill="var(--node-text)" dominant-baseline="central">nt=2 断言 · 完成度 10%（已定位）</text>
+<text x="370" y="496" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">il=34 GGML_ASSERT(buffer) · nt=1 全过</text>
+<text x="370" y="512" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">嫌疑：hc_mix 折叠 / inject 零填充绑定</text>
+<text x="370" y="528" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">夜间未动 · 可并行 · 1 轮预算</text>
+</g>
+<g class="c-amber">
+<rect x="40" y="544" width="600" height="44" rx="8" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/>
+<circle cx="64" cy="562" r="6" fill="var(--viz-series-6)"/>
+<text x="78" y="562" class="ts" fill="var(--node-text)" dominant-baseline="central">固化缺口 40%：修复链已写（overlay），未回灌本仓 src</text>
+<text x="60" y="580" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">未提交：3 docs＋败相 CSV＋4 tools＋overlay qwen4exp.cpp/manifest · 一次重生即全丢</text>
+</g>
+
+<text x="40" y="616" class="th" fill="var(--foreground)">四 · 战役推进（败相 CSV 22 发 · 收敛型 · 根因钉死后进入修复）</text>
+<g class="c-amber">
+<rect x="40" y="630" width="600" height="40" rx="8" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/>
+<circle cx="64" cy="646" r="6" fill="var(--viz-series-7)"/>
+<text x="78" y="646" class="ts" fill="var(--node-text)" dominant-baseline="central">19:04–19:42 · lv4d→l 二分＋no-warmup×3 · 定性升级：nt=2 触发维度、断言确定化</text>
+<text x="60" y="662" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">教训：--no-warmup 必须与 --partial-load 同用；runbook 待固化进台账</text>
+</g>
+<g class="c-amber">
+<rect x="40" y="678" width="600" height="40" rx="8" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/>
+<circle cx="64" cy="694" r="6" fill="var(--viz-series-7)"/>
+<text x="78" y="694" class="ts" fill="var(--node-text)" dominant-baseline="central">19:42–01:48 · npu21→32dbg 12 发 · CONT 根因链定谳 · decode 装载 NPU EXIT=0</text>
+<text x="60" y="710" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">根因链：VIEW op_case=1 直通 → dim_size 元数据 vs runtime 错配 → dist_from_end</text>
+</g>
+<g class="c-amber">
+<rect x="40" y="726" width="600" height="40" rx="8" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/>
+<circle cx="64" cy="742" r="6" fill="var(--viz-series-7)"/>
+<text x="78" y="742" class="ts" fill="var(--node-text)" dominant-baseline="central">07:42–08:36 · npu34→42 8 发 · translate 清零 → 编译线 → 根因钉死（零输入 sink）</text>
+<text x="60" y="758" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">排除旧缓存与 FOLD 压力 · ov_cache_npuw 81GiB/233 blobs · npu43 在跑</text>
+</g>
+
+<text x="40" y="794" class="th" fill="var(--foreground)">五 · 物料与内存账</text>
+<g class="c-green">
+<rect x="40" y="808" width="290" height="88" rx="8" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/>
+<circle cx="64" cy="826" r="6" fill="var(--viz-series-7)"/>
+<text x="78" y="826" class="th" fill="var(--node-text)" dominant-baseline="central">双视图物料 · 完成度 100%</text>
+<text x="60" y="848" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">GPU base：IQ3_XXS 911 张量 15.54 GB</text>
+<text x="60" y="864" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">NPU trunk：h5c 301 视图 1.772 GiB</text>
+<text x="60" y="880" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">MAE 0.001823 · HC=a：542→301 已裁决</text>
+<text x="60" y="894" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">n-gram 20.27 GB NVMe 懒加载 · 热页小</text>
+</g>
+<g class="c-green">
+<rect x="350" y="808" width="290" height="88" rx="8" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/>
+<circle cx="374" cy="826" r="6" fill="var(--viz-series-7)"/>
+<text x="388" y="826" class="th" fill="var(--node-text)" dominant-baseline="central">生产态内存账 · 已核算（非否决项）</text>
+<text x="370" y="848" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">合计 ≈24–26 GB / 31.65 GB</text>
+<text x="370" y="864" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">base 15.54＋KV 2.1＋NPU 2＋embd 1.02</text>
+<text x="370" y="880" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">＋ngram 热页＋状态/draft/OS ≈3–4</text>
+<text x="370" y="894" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">NPU buffer 1814 MiB（blessed 复测待做）</text>
+</g>
+
+<text x="40" y="924" class="th" fill="var(--foreground)">六 · 收益判定（预注册 · 首批 token 同轮计时裁决）</text>
+<g class="c-gray">
+<rect x="40" y="938" width="192" height="80" rx="8" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/>
+<circle cx="62" cy="956" r="6" fill="var(--viz-series-9)"/>
+<text x="74" y="956" class="th" fill="var(--node-text)" dominant-baseline="central">27 ms · 0%</text>
+<text x="56" y="978" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">GPU 同工对照（4 行）</text>
+<text x="56" y="994" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">由 pp512 147 t/s 折算</text>
+<text x="56" y="1010" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">同活同价基准线</text>
+</g>
+<g class="c-gray">
+<rect x="244" y="938" width="192" height="80" rx="8" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/>
+<circle cx="266" cy="956" r="6" fill="var(--viz-series-9)"/>
+<text x="278" y="956" class="th" fill="var(--node-text)" dominant-baseline="central">50–60 ms · 0%</text>
+<text x="260" y="978" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">NPU verify 未调优下限</text>
+<text x="260" y="994" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">launch-bound 外推（41 层）</text>
+<text x="260" y="1010" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">待首批 token 实测校准</text>
+</g>
+<g class="c-gray">
+<rect x="448" y="938" width="192" height="80" rx="8" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/>
+<circle cx="470" cy="956" r="6" fill="var(--viz-series-9)"/>
+<text x="482" y="956" class="th" fill="var(--node-text)" dominant-baseline="central">56 ms · 0%</text>
+<text x="464" y="978" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">异步藏入窗口（GPU 一圈）</text>
+<text x="464" y="994" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">27–56 ms＝正收益</text>
+<text x="464" y="1010" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">&gt;56 ms 按预注册落位</text>
+</g>
+<text x="40" y="1038" class="ts" fill="var(--muted-foreground)">可打之牌：P14 摘链默认在手（+170% 先例）· launch-bound 是工程问题非带宽墙（P11 剖析定案）</text>
+
+<text x="40" y="1072" class="th" fill="var(--foreground)">七 · 里程碑与剩余路径（完成度总览）</text>
+<g class="c-green">
+<rect x="40" y="1086" width="145" height="56" rx="8" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/>
+<text x="56" y="1102" class="ts" fill="var(--node-text)" dominant-baseline="central">方案/预注册门 100%</text>
+<text x="56" y="1120" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">§8 P2 表＋纪元纪律</text>
+<text x="56" y="1134" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">911 行逐张量计量</text>
+</g>
+<g class="c-green">
+<rect x="197" y="1086" width="145" height="56" rx="8" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/>
+<text x="213" y="1102" class="ts" fill="var(--node-text)" dominant-baseline="central">物料/加载器 100%</text>
+<text x="213" y="1120" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">h5c 301 视图＋对账</text>
+<text x="213" y="1134" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">partial_load 实测过</text>
+</g>
+<g class="c-green">
+<rect x="354" y="1086" width="145" height="56" rx="8" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/>
+<text x="370" y="1102" class="ts" fill="var(--node-text)" dominant-baseline="central">设计/审计/语义 100%</text>
+<text x="370" y="1120" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">闭包审计＋HC=a＋§3.5</text>
+<text x="370" y="1134" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">T1′ 翻转率口径落节</text>
+</g>
+<g class="c-amber">
+<rect x="511" y="1086" width="129" height="56" rx="8" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/>
+<text x="527" y="1102" class="ts" fill="var(--node-text)" dominant-baseline="central">prefill 全绿 100%</text>
+<text x="527" y="1120" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">四图装载执行成功</text>
+<text x="527" y="1134" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">npu15 GDN_REF 后</text>
+</g>
+<g class="c-amber">
+<rect x="40" y="1154" width="145" height="56" rx="8" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/>
+<text x="56" y="1170" class="ts" fill="var(--node-text)" dominant-baseline="central">decode 图链路 85%</text>
+<text x="56" y="1188" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">translate✓ 装载✓</text>
+<text x="56" y="1202" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">根因钉死 待修 sink</text>
+</g>
+<g class="c-red">
+<rect x="197" y="1154" width="145" height="56" rx="8" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/>
+<text x="213" y="1170" class="ts" fill="var(--node-text)" dominant-baseline="central">nt=2 断言 10%</text>
+<text x="213" y="1188" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">已定位 il=34</text>
+<text x="213" y="1202" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">待修 可并行</text>
+</g>
+<g class="c-gray">
+<rect x="354" y="1154" width="145" height="56" rx="8" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/>
+<text x="370" y="1170" class="ts" fill="var(--node-text)" dominant-baseline="central">端到端联调 0%</text>
+<text x="370" y="1188" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">双上下文汇合</text>
+<text x="370" y="1202" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">压在两修复之后</text>
+</g>
+<g class="c-gray">
+<rect x="511" y="1154" width="129" height="56" rx="8" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/>
+<text x="527" y="1170" class="ts" fill="var(--node-text)" dominant-baseline="central">收益判定 0%</text>
+<text x="527" y="1188" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">v(M) vs 对照线</text>
+<text x="527" y="1202" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">同轮计时裁决</text>
+</g>
+
+<text x="40" y="1236" class="th" fill="var(--foreground)">八 · 算子汤调优排期</text>
+<g class="c-green">
+<rect x="40" y="1250" width="192" height="64" rx="8" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/>
+<circle cx="62" cy="1268" r="6" fill="var(--viz-series-7)"/>
+<text x="74" y="1268" class="th" fill="var(--node-text)" dominant-baseline="central">T0 已在手 · 100%</text>
+<text x="56" y="1290" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">P14 摘链/共享小链默认</text>
+<text x="56" y="1306" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">kv-scatter 结构性消除</text>
+</g>
+<g class="c-gray">
+<rect x="244" y="1250" width="192" height="64" rx="8" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/>
+<circle cx="266" cy="1268" r="6" fill="var(--viz-series-9)"/>
+<text x="278" y="1268" class="th" fill="var(--node-text)" dominant-baseline="central">T1 剖析定基线 · 0%</text>
+<text x="260" y="1290" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">同轮计时 PROFILING=2</text>
+<text x="260" y="1306" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">前提：首批 token 落地</text>
+</g>
+<g class="c-gray">
+<rect x="448" y="1250" width="192" height="64" rx="8" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/>
+<circle cx="470" cy="1268" r="6" fill="var(--viz-series-9)"/>
+<text x="482" y="1268" class="th" fill="var(--node-text)" dominant-baseline="central">T2 摘链迭代 · 0%</text>
+<text x="464" y="1290" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">图级融合 · v(M) 复测</text>
+<text x="464" y="1306" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">前提：T1 基线在手</text>
+</g>
+<line class="arr" x1="232" y1="1282" x2="242" y2="1282" stroke="var(--border)"/>
+<line class="arr" x1="436" y1="1282" x2="446" y2="1282" stroke="var(--border)"/>
+
+<text x="40" y="1340" class="th" fill="var(--foreground)">九 · 待办四件（按优先级）</text>
+<g class="c-red">
+<rect x="40" y="1354" width="290" height="48" rx="8" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/>
+<circle cx="64" cy="1372" r="6" fill="var(--viz-series-8)"/>
+<text x="78" y="1372" class="ts" fill="var(--node-text)" dominant-baseline="central">主攻 · 消除 decode IR 零输入 sink</text>
+<text x="60" y="1392" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">10 个 @KVcur 纯常量 sink · 消除或提供动态输入</text>
+</g>
+<g class="c-red">
+<rect x="350" y="1354" width="290" height="48" rx="8" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/>
+<circle cx="374" cy="1372" r="6" fill="var(--viz-series-8)"/>
+<text x="388" y="1372" class="ts" fill="var(--node-text)" dominant-baseline="central">并行 · nt=2 断言修复（llama.cpp 侧）</text>
+<text x="370" y="1392" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">断点抓 il=34 buffer 归属 · 1 轮预算</text>
+</g>
+<g class="c-amber">
+<rect x="40" y="1410" width="290" height="48" rx="8" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/>
+<circle cx="64" cy="1428" r="6" fill="var(--viz-series-6)"/>
+<text x="78" y="1428" class="ts" fill="var(--node-text)" dominant-baseline="central">固化 · 修复链回灌＋仓内尾巴入库</text>
+<text x="60" y="1448" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">CSV/4 tools/docs/overlay 改动未提交 · 一次重生即全丢</text>
+</g>
+<g class="c-amber">
+<rect x="350" y="1410" width="290" height="48" rx="8" fill="var(--node-bg)" stroke="var(--node-border)" stroke-width="0.5"/>
+<circle cx="374" cy="1428" r="6" fill="var(--viz-series-6)"/>
+<text x="388" y="1428" class="ts" fill="var(--node-text)" dominant-baseline="central">补账 · 台账欠夜间战役＋里程碑记档</text>
+<text x="370" y="1448" class="ts" fill="var(--node-text-sub)" dominant-baseline="central">台账停 19:25 · decode 装载应独立一行</text>
+</g>
+
+<text x="40" y="1484" class="ts" fill="var(--muted-foreground)">判据：alloc-bytes 非 zero ＋ using device NPU · t/s 不参与门判</text>
+<text x="40" y="1500" class="ts" fill="var(--muted-foreground)">GPU-only 17.63 t/s 生产独立于本轮结果 · 275HX＝OV 2026.4.1 · 228V＝2026.5.1 · 跨纪元只看量级</text>
+</svg>
