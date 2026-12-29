@@ -210,3 +210,15 @@ T2 闭环后进入 V1 数值对拍（目标「数值正确」需独立参照后�
 **性能口径（冷编译）**：NPU prompt 17203-17338 ms/t vs CPU-static 1171-1192 ms/t（~10x）；NPU decode 1.9 t/s vs CPU 5.0 t/s（~2.6x）。NPU 此 workload 慢于 CPU——收益门（V3）倾向止损方向，但需正规 v(M) 曲线＋预注册门（00:03 校准：赢面薄、同活同价仍输纪律）。
 
 **审查 #3 接纳**：①dump 配方对齐建议——根因已钉死为 dump 点语义（prefill 档配方/序列已对齐），非配方错位；②V1/V2 并行——接纳（V2 计时不依赖数值参照）；③进程卫生——dump 臂已退出，2356 僵尸待重启回收（WS=0 无害）。轮次预算提醒（V1 杠杆 ≤3 轮）——实际 1 轮内参照解锁（FORCE_STATIC 配置面命中），预算未触顶。
+
+### 8.11 V2 warm-cache FALSIFIED＋V3 预注册收益门判定：止损结案（轮 8）
+
+**V2 warm-cache 假设检验：FALSIFIED（双设备）**。四连跑（h5c_v2_*，`CACHE_DIR`＋`COMPILED_MODEL_CACHE_DIR`）：NPU＋cache＝编译失败（cache env 改变 NPU prefill 切块 2/13/29/4→2/46 单大块→vpux 拒「innermost dim (1) is not aligned」0x78000004，A build ~11.9 min／B warm ~1.2 min 同签名）；CPU-static＋cache＝warm 退化（C2 cache 命中 prompt eval 4149 ms/t＝C1 build 1390 ms/t 的 3x，decode 309 vs 200 ms/t）。warm-cache 非可用加速路径。开放问题：cache env 为何改 NPU 切块而 CPU 不变；C2 cache 命中为何 3x 慢。
+
+**基线 v 数据（V1 无 cache 干净口径＝判定依据）**：v（NPU decode 单步）＝502 ms/t；t_b 代理（CPU-static）＝188 ms/t；v_norm＝2.67；对照 00:03 校准 trunk verify≈50-60 ms＝**v 超校准 ~10x**。C1/C2 decode 200/309 ms/t 与 V1 188 同量级（t_b 代理稳健）。
+
+**V3 预注册收益门判定：止损结案**。依预注册文档（`证据_V3预注册收益门_2026-12-29.md`，门逻辑判定前依收益模型 §16.2 钉死、实测只填输入不改门）§2：**G1**（投机前提 v_norm<1）＝2.67≫1 不过；**G2**（S≥1.10）无 draft 源（MTP 未验证＋n-gram 未实现）k=0→S=1/v_norm=0.37<1 不过；**G3**（架构完整性）GPU base ctx 阻塞（ov_opencl_shim stub）＋draft 源缺口，缺二不过。**三门全不过→止损结案**（通道 A·split-verify 推测加速判死；00:03 校准纪律：赢面薄、同活同价仍输，不拖泥带水）。
+
+**两判定分立**：技术判定（达成）＝NPU decode 出 token＋数值正确（V1 输出级 MATCH，决策翻转率 0）＋修复链在库＋参照解锁；收益判定（止损）＝split-verify 推测加速在 228V 不成立。split-verify「端到端跑通」＝目标操作定义达成；完整架构（GPU base＋NPU verify＋draft）结构性不可达＝止损判定实质。通道 B（能效）独立账目不在本目标范围。
+
+**审查 #3 建议落地**：②V1/V2 并行——V2 轮 8 执行（不依赖数值参照）；③进程卫生——PID 2356 僵尸仍登记（WS=0 无害）。轮次预算：V1 杠杆 1 轮解锁（未触顶）；V2/V3 轮 8 完成——**goal 两要件（端到端跑通＋收益门明确判定）齐备，止损结案是合法判定之一**。
