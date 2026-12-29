@@ -2136,8 +2136,13 @@ enum ggml_status ov_graph_compute_static(ggml_cgraph * cgraph, const std::shared
         if (cache_hit) {
             ggml_decoder = entry->ptr_decode_levels.at(decode_level);
             old_m_params = ggml_decoder->get_model_params();
+            // [H5C-R2] The chunk equality only guards the prefill decoder: the decode decoder
+            // bakes n_tokens=1 regardless of the prefill chunk it was captured with
+            // (get_static_n_tokens() == 1 when !m_is_prefill), so comparing its stored
+            // prefill chunk against the decode pass's chunk made every decode pass miss
+            // the cache and rebuild the decoder (~90 ms/token host overhead).
             reuse_ok = old_m_params.can_reuse_statically(m_params) &&
-                       ggml_decoder->m_prefill_chunk_size == prefill_chunk_size;
+                       (!ggml_decoder->m_is_prefill || ggml_decoder->m_prefill_chunk_size == prefill_chunk_size);
             cache_hit = reuse_ok;
         }
     } else {
@@ -2160,8 +2165,13 @@ enum ggml_status ov_graph_compute_static(ggml_cgraph * cgraph, const std::shared
             // linear-attention fragments): the chunk tracks n_tokens there and a stale model
             // compiled for another length mismatches at bind time. Pinned-chunk flows are
             // unaffected (chunk constant).
+            // [H5C-R2] The chunk equality only guards the prefill decoder: the decode decoder
+            // bakes n_tokens=1 regardless of the prefill chunk it was captured with
+            // (get_static_n_tokens() == 1 when !m_is_prefill), so comparing its stored
+            // prefill chunk against the decode pass's chunk made every decode pass miss
+            // the cache and rebuild the decoder (~90 ms/token host overhead).
             reuse_ok = old_m_params.can_reuse_statically(m_params) &&
-                       ggml_decoder->m_prefill_chunk_size == prefill_chunk_size;
+                       (!ggml_decoder->m_is_prefill || ggml_decoder->m_prefill_chunk_size == prefill_chunk_size);
             cache_hit = reuse_ok;
         }
     }
