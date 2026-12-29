@@ -222,6 +222,10 @@ void ggml_openvino_device_config::init() {
         // decomposition instead of the fused ov::op::internal::GatedDeltaNet extension op,
         // whose compiled blob fails driver graph-init on drv 4.297 (see gated_delta_net.cpp).
         "GGML_OPENVINO_GDN_REF",
+        // [H5C-R8] N>0: for static GDN token count T <= N, emit the reference delta-rule
+        // recurrence as straight-line ops instead of an ov::Loop (drops the per-layer loop
+        // function-call boundary on the NPU). 0/absent keeps the Loop.
+        "GGML_OPENVINO_GDN_REF_UNROLL",
         "GGML_OPENVINO_DISABLE_REMOTE_OUTPUTS",
         "GGML_OPENVINO_REQUANT_KQUANT",
         // 1 = requantize token_embd/output (the tied lm_head) to grouped u4 on the NPU too,

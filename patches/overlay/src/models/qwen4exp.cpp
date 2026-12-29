@@ -542,6 +542,78 @@ llama_model_qwen4exp::graph::graph(const llama_model & model, const llm_graph_pa
     ggml_tensor * inp_pos     = build_inp_pos();
     ggml_tensor * inp_out_ids = build_inp_out_ids();
 
+    // [H5C-R7] trunk-only exact residual collapse. When the view carries no HC weights, every
+    // build_hc_mix degrades to identity (mean of the hc streams) and every build_hc_combine to
+    // `residual + block_out * w` with inject = 0 => w = 2*sigmoid(0) == 1. The streams start as
+    // hc identical copies (hc_init) and every combine adds the same block output to all of them,
+    // so the streams stay bit-identical for the whole graph: mean(streams) == stream and the
+    // 4-stream machinery (2 mixes + 2 combines per layer) collapses to a plain 2D residual
+    // `res = res + block` with exactly the same values. The full-HC (GPU base) path is untouched.
+    bool trunk_only = (model.hc_head_norm == nullptr) &&
+            getenv("WANGCAI_TRUNK_HC_COLLAPSE") && atoi(getenv("WANGCAI_TRUNK_HC_COLLAPSE")) != 0;
+    for (int il = 0; il < n_layer && trunk_only; ++il) {
+        if (model.layers[il].hc_attn_norm != nullptr || model.layers[il].hc_ffn_norm != nullptr) {
+            trunk_only = false;
+        }
+    }
+    if (trunk_only) {
+        ggml_tensor * res2d = inpL;  // [n_embd, n_tokens]
+        for (int il = 0; il < n_layer; ++il) {
+            if ((size_t) il < cparams.embeddings_layer_inp.size() && cparams.embeddings_layer_inp[il]) {
+                res->t_layer_inp[il] = res2d;  // hc_stream_mean of identical streams is the stream
+                cb(res->t_layer_inp[il], "layer_inp", il);
+                ggml_build_forward_expand(gf, res->t_layer_inp[il]);
+            }
+            if (hparams.is_ple(il)) {
+                res2d = build_ple(inp->get_recr(), ple_emb, res2d, il);  // identity in the trunk view
+            }
+            ggml_tensor * cur = res2d;  // hc_mix identity
+            ggml_build_forward_expand(gf, cur);
+            if (hparams.is_recr(il)) {
+                cur = build_layer_attn_linear(inp->get_recr(), cur, il);
+            } else {
+                cur = build_layer_attn(inp->get_attn(), mctx_hyb, inp_kpool, cur, inp_pos, sections, il);
+            }
+            if (il == n_layer - 1 && crop_before_nextn(inp_out_ids)) {
+                cur   = ggml_get_rows(ctx0, cur,   inp_out_ids);
+                res2d = ggml_get_rows(ctx0, res2d, inp_out_ids);
+            }
+            res2d = ggml_add(ctx0, res2d, cur);
+            cb(res2d, "hc_combine", il);
+
+            cur = res2d;  // hc_mix identity
+            cur = build_layer_ffn(cur, il);
+            cb(cur, "ffn_out", il);
+            res2d = ggml_add(ctx0, res2d, cur);
+            cb(res2d, "hc_combine", il);
+            cb(res2d, "l_last", il);
+        }
+        if (crop_after_nextn(inp_out_ids)) {
+            res2d = ggml_get_rows(ctx0, res2d, inp_out_ids);
+        }
+        // the trunk view has no MTP block: t_h_nextn stays null (no extra output to bind/copy)
+        // [H5C-R7] NPUW function-outliner bug: a bare Add feeding the head squeeze/matmul makes
+        // the vertical-fusion pass produce an empty instance and the NPU compile dies with
+        // 'invalid unordered_map<K, T> key' (python bisect on the dumped decode IR: direct Add
+        // -> FAIL 1.3 s, inserted Multiply(x, 1.0) -> OK 75.5 s). The trivial scale keeps the
+        // values bit-exact and sidesteps it; the old hc head_mix ended in a scale node too.
+        ggml_tensor * cur = ggml_scale(ctx0, res2d, 1.0f);
+        cb(cur, "result_norm", -1);
+        res->t_embd = cur;
+        if (getenv("WANGCAI_TRUNK_NO_HEAD") && atoi(getenv("WANGCAI_TRUNK_NO_HEAD")) != 0) {
+            const int64_t n_pad = (int64_t) model.vocab.n_tokens() - n_embd;
+            ggml_tensor * pad = ggml_fill(ctx0, ggml_new_tensor_2d(ctx0, GGML_TYPE_F32, n_pad, cur->ne[1]), 0.0f);
+            cur = ggml_concat(ctx0, cur, pad, 0);
+        } else {
+            cur = build_lora_mm(model.output, cur, model.output_s);
+        }
+        cb(cur, "result_output", -1);
+        res->t_logits = cur;
+        LLAMA_LOG_INFO("[H5C-R7] trunk-only residual collapse: hc machinery skipped (n_nodes=%d)\n",
+                ggml_graph_n_nodes(gf));
+        return;
+    }
+
     // the wide residual starts as hc identical copies of the embedding
     ggml_tensor * res_hc = ggml_repeat_4d(ctx0,
             ggml_reshape_3d(ctx0, inpL, n_embd, 1, n_tokens),

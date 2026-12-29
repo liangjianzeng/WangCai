@@ -2903,10 +2903,17 @@ enum ggml_status ov_graph_compute_static(ggml_cgraph * cgraph, const std::shared
 
     reset_single_slot_recurrent_cache(cgraph, m_params, c_params);
 
+    // [H5C-R9] Timing-only ablation: GGML_OPENVINO_SKIP_IO=1 skips both input and output
+    // host binding (the NPU plugin then uses its own device tensors: no H2D/D2H copies),
+    // =2 skips output binding only, =3 skips input binding only. Outputs are garbage; use
+    // only to measure the copy share of a pass. Never set this for real inference.
+    const int skip_io = ggml_openvino_getenv_int("GGML_OPENVINO_SKIP_IO");
+    const bool skip_in = (skip_io == 1 || skip_io == 3);
+    const bool skip_out = (skip_io == 1 || skip_io == 2);
     if (is_prefill) {
         auto inp_len = get_inp_pos_n_tokens(cgraph, inp_pos);
         for (int chunk_index = 0; chunk_index * prefill_chunk_size < inp_len; chunk_index++) {
-            for (size_t i = 0; i < ov_input_names_local.size(); i++) {
+        for (size_t i = 0; i < ov_input_names_local.size() && !skip_in; i++) {
                 const auto & param_name = ov_input_names_local[i];
                 auto input_tensor = get_ov_input_tensor_static_prefill(ggml_decoder, param_name, chunk_index);
                 if (ggml_openvino_getenv_int("GGML_OPENVINO_DEBUG_INPUT")) {
@@ -2929,7 +2936,7 @@ enum ggml_status ov_graph_compute_static(ggml_cgraph * cgraph, const std::shared
                 }
             }
 
-            for (size_t i = 0; i < ov_output_names_local.size(); i++) {
+            for (size_t i = 0; i < ov_output_names_local.size() && !skip_out; i++) {
                 const auto & model_outputs = ggml_decoder->get_model_outputs();
                 auto model_output_it = model_outputs.find(ov_output_names_local[i]);
                 if (model_output_it == model_outputs.end()) {
@@ -2988,7 +2995,7 @@ enum ggml_status ov_graph_compute_static(ggml_cgraph * cgraph, const std::shared
         }
         infer_end_time = ggml_time_us();
     } else {
-        for (size_t i = 0; i < ov_input_names_local.size(); i++) {
+        for (size_t i = 0; i < ov_input_names_local.size() && !skip_in; i++) {
             const auto & param_name = ov_input_names_local[i];
             auto input_tensor = get_ov_input_tensor_static_decode(ggml_decoder, param_name);
             infer_request->set_input_tensor(i, input_tensor);
@@ -2999,7 +3006,7 @@ enum ggml_status ov_graph_compute_static(ggml_cgraph * cgraph, const std::shared
             }
         }
 
-        for (size_t i = 0; i < ov_output_names_local.size(); i++) {
+            for (size_t i = 0; i < ov_output_names_local.size() && !skip_out; i++) {
             const auto & model_outputs = ggml_decoder->get_model_outputs();
             auto model_output_it = model_outputs.find(ov_output_names_local[i]);
             if (model_output_it == model_outputs.end()) {

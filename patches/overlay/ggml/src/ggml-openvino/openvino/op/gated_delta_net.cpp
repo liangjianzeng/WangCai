@@ -338,87 +338,129 @@ static OutputVector translate_gated_delta_net_ref(const NodeContext & context) {
 
     auto scale_const = ov::op::v0::Constant::create(ov::element::f32, {}, std::vector<float>{scale});
 
-    // --- Build Loop body ---
-    // Body parameters (no iteration counter needed, use -1 in special ports)
-    auto body_state = std::make_shared<ov::op::v0::Parameter>(ov::element::f32, ov::PartialShape::dynamic());
-    auto body_q = std::make_shared<ov::op::v0::Parameter>(ov::element::f32, ov::PartialShape::dynamic());
-    auto body_k = std::make_shared<ov::op::v0::Parameter>(ov::element::f32, ov::PartialShape::dynamic());
-    auto body_v = std::make_shared<ov::op::v0::Parameter>(ov::element::f32, ov::PartialShape::dynamic());
-    auto body_g = std::make_shared<ov::op::v0::Parameter>(ov::element::f32, ov::PartialShape::dynamic());
-    auto body_beta = std::make_shared<ov::op::v0::Parameter>(ov::element::f32, ov::PartialShape::dynamic());
-    auto body_iter = std::make_shared<ov::op::v0::Parameter>(ov::element::i64, ov::Shape{1});
+    // --- Token recurrence step: shared by the Loop body and the unrolled path ---
+    auto recurrence_step = [&](const ov::Output<ov::Node> & cur_state,
+                               const ov::Output<ov::Node> & q_cur,
+                               const ov::Output<ov::Node> & k_cur,
+                               const ov::Output<ov::Node> & v_cur,
+                               const ov::Output<ov::Node> & g_cur,
+                               const ov::Output<ov::Node> & b_cur) {
+        // Step 1: Apply decay gate to state
+        auto exp_g = std::make_shared<ov::op::v0::Exp>(g_cur);                          // [B*H_v, 1 or S_v]
+        auto exp_g_unsq = std::make_shared<ov::op::v0::Unsqueeze>(exp_g, axis_1);       // [B*H_v, 1, 1 or S_v]
+        auto state_decayed = std::make_shared<ov::op::v1::Multiply>(cur_state, exp_g_unsq);  // [B*H_v, S_v, S_v]
 
-    // Condition output (always true - we rely on trip_count for termination)
-    auto body_cond_out = ov::op::v0::Constant::create(ov::element::boolean, ov::Shape{1}, std::vector<bool>{true});
+        // Step 2: delta = (v - S @ k) * beta
+        auto k_col = std::make_shared<ov::op::v0::Unsqueeze>(k_cur, axis_2);            // [B*H_v, S_v, 1]
+        auto sk = std::make_shared<ov::op::v0::MatMul>(state_decayed, k_col, false, false);  // [B*H_v, S_v, 1]
+        auto sk_sq = std::make_shared<ov::op::v0::Squeeze>(sk, axis_2);                 // [B*H_v, S_v]
+        auto v_minus_sk = std::make_shared<ov::op::v1::Subtract>(v_cur, sk_sq);         // [B*H_v, S_v]
+        auto delta = std::make_shared<ov::op::v1::Multiply>(v_minus_sk, b_cur);         // [B*H_v, S_v]
 
-    // Gather current token from invariant inputs using iteration counter
-    auto q_t_cur = std::make_shared<ov::op::v8::Gather>(body_q, body_iter, axis_1);     // [B*H_v, 1, S_v]
-    auto k_t_cur = std::make_shared<ov::op::v8::Gather>(body_k, body_iter, axis_1);     // [B*H_v, 1, S_v]
-    auto v_t_cur = std::make_shared<ov::op::v8::Gather>(body_v, body_iter, axis_1);     // [B*H_v, 1, S_v]
-    auto g_t_cur = std::make_shared<ov::op::v8::Gather>(body_g, body_iter, axis_1);     // [B*H_v, 1, 1 or S_v]
-    auto b_t_cur = std::make_shared<ov::op::v8::Gather>(body_beta, body_iter, axis_1);  // [B*H_v, 1, 1]
+        // Step 3: state += outer(delta, k)
+        auto delta_col = std::make_shared<ov::op::v0::Unsqueeze>(delta, axis_2);        // [B*H_v, S_v, 1]
+        auto k_row = std::make_shared<ov::op::v0::Unsqueeze>(k_cur, axis_1);            // [B*H_v, 1, S_v]
+        auto outer_prod = std::make_shared<ov::op::v0::MatMul>(delta_col, k_row, false, false);  // [B*H_v, S_v, S_v]
+        auto state_updated = std::make_shared<ov::op::v1::Add>(state_decayed, outer_prod);       // [B*H_v, S_v, S_v]
 
-    // Squeeze token dim
-    auto q_cur = std::make_shared<ov::op::v0::Squeeze>(q_t_cur, axis_1);  // [B*H_v, S_v]
-    auto k_cur = std::make_shared<ov::op::v0::Squeeze>(k_t_cur, axis_1);  // [B*H_v, S_v]
-    auto v_cur = std::make_shared<ov::op::v0::Squeeze>(v_t_cur, axis_1);  // [B*H_v, S_v]
-    auto g_cur = std::make_shared<ov::op::v0::Squeeze>(g_t_cur, axis_1);  // [B*H_v, 1 or S_v]
-    auto b_cur = std::make_shared<ov::op::v0::Squeeze>(b_t_cur, axis_1);  // [B*H_v, 1]
+        // Step 4: attn_out = S @ q * scale
+        auto q_col = std::make_shared<ov::op::v0::Unsqueeze>(q_cur, axis_2);            // [B*H_v, S_v, 1]
+        auto sq = std::make_shared<ov::op::v0::MatMul>(state_updated, q_col, false, false);  // [B*H_v, S_v, 1]
+        auto sq_squeezed = std::make_shared<ov::op::v0::Squeeze>(sq, axis_2);           // [B*H_v, S_v]
+        auto attn_out = std::make_shared<ov::op::v1::Multiply>(sq_squeezed, scale_const);    // [B*H_v, S_v]
 
-    // Step 1: Apply decay gate to state
-    auto exp_g = std::make_shared<ov::op::v0::Exp>(g_cur);                                // [B*H_v, 1 or S_v]
-    auto exp_g_unsq = std::make_shared<ov::op::v0::Unsqueeze>(exp_g, axis_1);             // [B*H_v, 1, 1 or S_v]
-    auto state_decayed = std::make_shared<ov::op::v1::Multiply>(body_state, exp_g_unsq);  // [B*H_v, S_v, S_v]
+        // Unsqueeze attn_out to [B*H_v, 1, S_v] for scan output concatenation
+        auto attn_out_unsq = std::make_shared<ov::op::v0::Unsqueeze>(attn_out, axis_1);  // [B*H_v, 1, S_v]
+        return std::make_pair(ov::Output<ov::Node>(state_updated), ov::Output<ov::Node>(attn_out_unsq));
+    };
 
-    // Step 2: delta = (v - S @ k) * beta
-    auto k_col = std::make_shared<ov::op::v0::Unsqueeze>(k_cur, axis_2);                 // [B*H_v, S_v, 1]
-    auto sk = std::make_shared<ov::op::v0::MatMul>(state_decayed, k_col, false, false);  // [B*H_v, S_v, 1]
-    auto sk_sq = std::make_shared<ov::op::v0::Squeeze>(sk, axis_2);                      // [B*H_v, S_v]
-    auto v_minus_sk = std::make_shared<ov::op::v1::Subtract>(v_cur, sk_sq);              // [B*H_v, S_v]
-    auto delta = std::make_shared<ov::op::v1::Multiply>(v_minus_sk, b_cur);              // [B*H_v, S_v]
+    ov::Output<ov::Node> final_state_out;
+    ov::Output<ov::Node> attn_concat_out;
+    // [H5C-R8] GGML_OPENVINO_GDN_REF_UNROLL=N (N>0): for static T <= N emit the token recurrence as
+    // straight-line ops instead of an ov::Loop. Each layer's Loop is a function-call boundary on
+    // the NPU (30 GDN layers -> 30 boundaries per pass); for small T the body is tiny and unrolling
+    // is numerically identical (same elementary ops, same order, same per-token dependency chain).
+    const int64_t unroll_max = ggml_openvino_getenv_int("GGML_OPENVINO_GDN_REF_UNROLL");
+    if (unroll_max > 0 && T <= unroll_max) {
+        std::vector<ov::Output<ov::Node>> outs;
+        ov::Output<ov::Node> cur_state = state_m;
+        for (int64_t t = 0; t < T; ++t) {
+            auto pick = [&](const ov::Output<ov::Node> & x) -> ov::Output<ov::Node> {
+                if (T == 1) {
+                    return std::make_shared<ov::op::v0::Squeeze>(x, axis_1);
+                }
+                auto idx = ov::op::v0::Constant::create(ov::element::i64, {1}, {t});
+                return std::make_shared<ov::op::v0::Squeeze>(
+                    std::make_shared<ov::op::v8::Gather>(x, idx, axis_1), axis_1);
+            };
+            auto res = recurrence_step(cur_state, pick(q_m), pick(k_m), pick(v_m), pick(g_m), pick(beta_m));
+            cur_state = res.first;
+            outs.push_back(res.second);
+        }
+        final_state_out = cur_state;
+        attn_concat_out = (T == 1) ? outs[0] : std::make_shared<ov::op::v0::Concat>(outs, 1);
+        fprintf(stderr, "[H5C-R8] GDN_REF unrolled T=%lld (no Loop)\n", (long long) T);
+        fflush(stderr);
+    } else {
+        // --- Build Loop body ---
+        // Body parameters (no iteration counter needed, use -1 in special ports)
+        auto body_state = std::make_shared<ov::op::v0::Parameter>(ov::element::f32, ov::PartialShape::dynamic());
+        auto body_q = std::make_shared<ov::op::v0::Parameter>(ov::element::f32, ov::PartialShape::dynamic());
+        auto body_k = std::make_shared<ov::op::v0::Parameter>(ov::element::f32, ov::PartialShape::dynamic());
+        auto body_v = std::make_shared<ov::op::v0::Parameter>(ov::element::f32, ov::PartialShape::dynamic());
+        auto body_g = std::make_shared<ov::op::v0::Parameter>(ov::element::f32, ov::PartialShape::dynamic());
+        auto body_beta = std::make_shared<ov::op::v0::Parameter>(ov::element::f32, ov::PartialShape::dynamic());
+        auto body_iter = std::make_shared<ov::op::v0::Parameter>(ov::element::i64, ov::Shape{1});
 
-    // Step 3: state += outer(delta, k)
-    auto delta_col = std::make_shared<ov::op::v0::Unsqueeze>(delta, axis_2);                 // [B*H_v, S_v, 1]
-    auto k_row = std::make_shared<ov::op::v0::Unsqueeze>(k_cur, axis_1);                     // [B*H_v, 1, S_v]
-    auto outer_prod = std::make_shared<ov::op::v0::MatMul>(delta_col, k_row, false, false);  // [B*H_v, S_v, S_v]
-    auto state_updated = std::make_shared<ov::op::v1::Add>(state_decayed, outer_prod);       // [B*H_v, S_v, S_v]
+        // Condition output (always true - we rely on trip_count for termination)
+        auto body_cond_out = ov::op::v0::Constant::create(ov::element::boolean, ov::Shape{1}, std::vector<bool>{true});
 
-    // Step 4: attn_out = S @ q * scale
-    auto q_col = std::make_shared<ov::op::v0::Unsqueeze>(q_cur, axis_2);                 // [B*H_v, S_v, 1]
-    auto sq = std::make_shared<ov::op::v0::MatMul>(state_updated, q_col, false, false);  // [B*H_v, S_v, 1]
-    auto sq_squeezed = std::make_shared<ov::op::v0::Squeeze>(sq, axis_2);                // [B*H_v, S_v]
-    auto attn_out = std::make_shared<ov::op::v1::Multiply>(sq_squeezed, scale_const);    // [B*H_v, S_v]
+        // Gather current token from invariant inputs using iteration counter
+        auto q_t_cur = std::make_shared<ov::op::v8::Gather>(body_q, body_iter, axis_1);     // [B*H_v, 1, S_v]
+        auto k_t_cur = std::make_shared<ov::op::v8::Gather>(body_k, body_iter, axis_1);     // [B*H_v, 1, S_v]
+        auto v_t_cur = std::make_shared<ov::op::v8::Gather>(body_v, body_iter, axis_1);     // [B*H_v, 1, S_v]
+        auto g_t_cur = std::make_shared<ov::op::v8::Gather>(body_g, body_iter, axis_1);     // [B*H_v, 1, 1 or S_v]
+        auto b_t_cur = std::make_shared<ov::op::v8::Gather>(body_beta, body_iter, axis_1);  // [B*H_v, 1, 1]
 
-    // Unsqueeze attn_out to [B*H_v, 1, S_v] for scan output concatenation
-    auto attn_out_unsq = std::make_shared<ov::op::v0::Unsqueeze>(attn_out, axis_1);  // [B*H_v, 1, S_v]
+        // Squeeze token dim
+        auto q_cur = std::make_shared<ov::op::v0::Squeeze>(q_t_cur, axis_1);  // [B*H_v, S_v]
+        auto k_cur = std::make_shared<ov::op::v0::Squeeze>(k_t_cur, axis_1);  // [B*H_v, S_v]
+        auto v_cur = std::make_shared<ov::op::v0::Squeeze>(v_t_cur, axis_1);  // [B*H_v, S_v]
+        auto g_cur = std::make_shared<ov::op::v0::Squeeze>(g_t_cur, axis_1);  // [B*H_v, 1 or S_v]
+        auto b_cur = std::make_shared<ov::op::v0::Squeeze>(b_t_cur, axis_1);  // [B*H_v, 1]
 
-    // --- Assemble Loop ---
-    // Body: results = [condition, state_updated, attn_out_unsq]
-    auto body = std::make_shared<ov::Model>(
-        ov::OutputVector{body_cond_out, state_updated, attn_out_unsq},
-        ov::ParameterVector{body_iter, body_state, body_q, body_k, body_v, body_g, body_beta});
+        auto step_out = recurrence_step(body_state, q_cur, k_cur, v_cur, g_cur, b_cur);
+        auto state_updated = step_out.first;
+        auto attn_out_unsq = step_out.second;
 
-    auto trip_count = ov::op::v0::Constant::create(ov::element::i64, ov::Shape{1}, std::vector<int64_t>{T});
-    auto exec_cond = ov::op::v0::Constant::create(ov::element::boolean, ov::Shape{1}, std::vector<bool>{true});
+        // --- Assemble Loop ---
+        // Body: results = [condition, state_updated, attn_out_unsq]
+        auto body = std::make_shared<ov::Model>(
+            ov::OutputVector{body_cond_out, state_updated, attn_out_unsq},
+            ov::ParameterVector{body_iter, body_state, body_q, body_k, body_v, body_g, body_beta});
 
-    auto loop = std::make_shared<ov::op::v5::Loop>(trip_count, exec_cond);
-    loop->set_function(body);
-    loop->set_special_body_ports(ov::op::v5::Loop::SpecialBodyPorts{0, 0});
+        auto trip_count = ov::op::v0::Constant::create(ov::element::i64, ov::Shape{1}, std::vector<int64_t>{T});
+        auto exec_cond = ov::op::v0::Constant::create(ov::element::boolean, ov::Shape{1}, std::vector<bool>{true});
 
-    // Carried state: feeds back from body output 1 to body_state param
-    loop->set_merged_input(body_state, state_m, state_updated);
-    // Invariant inputs: passed through unchanged each iteration
-    loop->set_invariant_input(body_q, q_m);
-    loop->set_invariant_input(body_k, k_m);
-    loop->set_invariant_input(body_v, v_m);
-    loop->set_invariant_input(body_g, g_m);
-    loop->set_invariant_input(body_beta, beta_m);
+        auto loop = std::make_shared<ov::op::v5::Loop>(trip_count, exec_cond);
+        loop->set_function(body);
+        loop->set_special_body_ports(ov::op::v5::Loop::SpecialBodyPorts{0, 0});
 
-    // Loop outputs:
-    // 1) Final state (last iteration value of state_updated)
-    auto final_state_out = loop->get_iter_value(state_updated, -1);  // [B*H_v, S_v, S_v]
-    // 2) Concatenated attention outputs across all iterations along axis 1
-    auto attn_concat_out = loop->get_concatenated_slices(attn_out_unsq, 0, 1, 1, -1, 1);  // [B*H_v, T, S_v]
+        // Carried state: feeds back from body output 1 to body_state param
+        loop->set_merged_input(body_state, state_m, state_updated);
+        // Invariant inputs: passed through unchanged each iteration
+        loop->set_invariant_input(body_q, q_m);
+        loop->set_invariant_input(body_k, k_m);
+        loop->set_invariant_input(body_v, v_m);
+        loop->set_invariant_input(body_g, g_m);
+        loop->set_invariant_input(body_beta, beta_m);
+
+        // Loop outputs:
+        // 1) Final state (last iteration value of state_updated)
+        final_state_out = loop->get_iter_value(state_updated, -1);  // [B*H_v, S_v, S_v]
+        // 2) Concatenated attention outputs across all iterations along axis 1
+        attn_concat_out = loop->get_concatenated_slices(attn_out_unsq, 0, 1, 1, -1, 1);  // [B*H_v, T, S_v]
+    }
 
     // --- Pack outputs to match ggml layout ---
     // ggml output ne = {S_v*H, T*B + S_v*B, 1, 1} -> OV [1, 1, T*B+S_v*B, S_v*H_v]
