@@ -16,8 +16,8 @@
 </defs>
 <rect x="0" y="0" width="680" height="1166" fill="#14161b"/>
 
-<text x="40" y="34" class="tt" fill="#f1f5f9">WangCai 2.0 NPU+GPU 状态快照 · 详版（19:25 · R5 前置核算击穿 · v7）</text>
-<text x="40" y="54" class="ts" fill="#94a3b8">按 08:40 v3 风格更新 · Q4 FALSIFIED · v_g(2)≥17.7 ms 击穿 7 ms 余量 · R5 系列在跑（outq4/nohead）</text>
+<text x="40" y="34" class="tt" fill="#f1f5f9">WangCai 2.0 NPU+GPU 状态快照 · 详版（19:35 · R5 探针波 · v7）</text>
+<text x="40" y="54" class="ts" fill="#94a3b8">按 08:40 v3 风格更新 · Q4/output-4bit 均证伪 · nohead：NPU ~2 ms 省 · 固定项 40.4 ms 待重剖</text>
 
 <g>
 <rect x="40" y="66" width="14" height="10" rx="2" fill="#22c55e"/>
@@ -28,7 +28,7 @@
 <text x="220" y="75" class="ts" fill="#cbd5e1" dominant-baseline="central">阻塞</text>
 <rect x="276" y="66" width="14" height="10" rx="2" fill="#64748b"/>
 <text x="296" y="75" class="ts" fill="#cbd5e1" dominant-baseline="central">未开工</text>
-<text x="640" y="75" class="ts" fill="#94a3b8" text-anchor="end" dominant-baseline="central">总体：8/8 · R4 关闭 · 11 提交待推</text>
+<text x="640" y="75" class="ts" fill="#94a3b8" text-anchor="end" dominant-baseline="central">总体：8/8 · R4 关闭 · 14 提交待推</text>
 </g>
 
 <text x="40" y="116" class="th" fill="#e2e8f0">一 · 架构主线：双上下文 verify-only（G2 预判不过 → R5 实测中）</text>
@@ -82,13 +82,13 @@
 <text x="52" y="374" class="ts" fill="var(--nt)">● B 主干＋R2/R3/R4 修复 100%</text>
 <text x="52" y="392" class="tn" fill="var(--ns)">40 层全过 · partial load 542→301</text>
 <text x="52" y="408" class="tn" fill="var(--ns)">R2/R4 复用链：NPU 404→58.5·decoder 1.5 ms</text>
-<text x="52" y="424" class="tn" fill="var(--ns)">Q4 embd 复核 FALSIFIED（T=4 ＋45%）</text>
+<text x="52" y="424" class="tn" fill="var(--ns)">Q4/output-4bit 均证伪 · R4b 回归修</text>
 </g>
 <g class="c-amber">
 <rect x="360" y="354" width="280" height="76" rx="8" fill="var(--nb)" stroke="var(--no)" stroke-width="0.5"/>
-<text x="372" y="374" class="ts" fill="var(--nt)">● 固化缺口 · 11 提交待 push</text>
-<text x="372" y="392" class="tn" fill="var(--ns)">612c7dc→6bdddb3（审计波 ㉚-）</text>
-<text x="372" y="408" class="tn" fill="var(--ns)">台账㉟-㊲已填 · README 待裁决</text>
+<text x="372" y="374" class="ts" fill="var(--nt)">● 固化缺口 · 14 提交待 push</text>
+<text x="372" y="392" class="tn" fill="var(--ns)">612c7dc→7ef1ff0（audit wave ㉚-㊴）</text>
+<text x="372" y="408" class="tn" fill="var(--ns)">台账㉟-㊴已填 · README 待裁决</text>
 <text x="372" y="424" class="tn" fill="var(--ns)">push 待裁决 · v6/v7 快照已入库</text>
 </g>
 
@@ -130,8 +130,8 @@
 </g>
 <g class="c-amber">
 <rect x="40" y="642" width="600" height="48" rx="8" fill="var(--nb)" stroke="var(--no)" stroke-width="0.5"/>
-<text x="52" y="661" class="tn" fill="var(--nt)">R5 照跑＝止损结案（诚实快路径）· 现成杠杆 output→Q4 ≈8 ms 临界（r5a Debatcher 编译失败·数值门）</text>
-<text x="52" y="679" class="tn" fill="var(--ns)">改门口径（v＝max(v_n,v_g)＋h）＝改门须先预注册修订 · r5c/r5d nohead 完成/收尾（8.6/26.6 t/s）</text>
+<text x="52" y="661" class="tn" fill="var(--nt)">R5 照跑＝止损结案（诚实快路径）· output→Q4 证伪 · nohead NPU ~2 ms 省（㊴）</text>
+<text x="52" y="679" class="tn" fill="var(--ns)">改门口径须先预注册修订 · nohead：NPU ~2 ms 省／GPU 3.3 ms 省 · 固定项待重剖</text>
 </g>
 
 <text x="40" y="714" class="th" fill="#e2e8f0">六 · 里程碑与剩余路径（完成度总览 · 8/8 跑通＋R4 关闭）</text>
@@ -173,7 +173,7 @@
 <g class="c-amber">
 <rect x="511" y="776" width="129" height="46" rx="8" fill="var(--nb)" stroke="var(--no)" stroke-width="0.5"/>
 <text x="575" y="794" class="tn" fill="var(--nt)" text-anchor="middle">补账·固化 90%</text>
-<text x="575" y="810" class="to" fill="var(--ns)" text-anchor="middle">11 提交待推</text>
+<text x="575" y="810" class="to" fill="var(--ns)" text-anchor="middle">14 提交待推</text>
 </g>
 
 <text x="40" y="846" class="th" fill="#e2e8f0">七 · 剩余路径（R4 关闭 → R5 实测中 → R6/R7）</text>
@@ -209,7 +209,7 @@
 <g class="c-amber">
 <rect x="40" y="946" width="295" height="48" rx="8" fill="var(--nb)" stroke="var(--no)" stroke-width="0.5"/>
 <text x="52" y="966" class="ts" fill="var(--nt)">● P0：R5 判定——照跑＝止损路径</text>
-<text x="52" y="983" class="tn" fill="var(--ns)">或先 output-4bit（r5a 编译 bug＋数值门）→ 临界</text>
+<text x="52" y="983" class="tn" fill="var(--ns)">output-4bit 证伪 · nohead NPU ~2 ms 省 · 固定项待重剖</text>
 </g>
 <g class="c-amber">
 <rect x="345" y="946" width="295" height="48" rx="8" fill="var(--nb)" stroke="var(--no)" stroke-width="0.5"/>
@@ -223,13 +223,13 @@
 </g>
 <g class="c-gray">
 <rect x="345" y="1000" width="295" height="48" rx="8" fill="var(--nb)" stroke="var(--no)" stroke-width="0.5"/>
-<text x="357" y="1020" class="ts" fill="var(--nt)">○ P4：push 11 提交 · README 双态 · 台账㊳</text>
+<text x="357" y="1020" class="ts" fill="var(--nt)">○ P4：push 14 提交 · README 双态 · 台账㊵</text>
 <text x="357" y="1037" class="tn" fill="var(--ns)">token 轴家族统一 · NPU 退出挂起修复（低优先）</text>
 </g>
 
 <text x="40" y="1074" class="tn" fill="#7e8ca3">口径：设备时间＝OV raw infer 稳态 · 端到端＝eval 时间 · 编译单列；数值正确性只用真实全量权重路径判定</text>
 <text x="40" y="1092" class="tn" fill="#7e8ca3">纪律：每轮单杠杆＋显式 FALSIFIED · 门先预注册后填数 · exit=0≠正常 · 改门口径须先预注册修订</text>
-<text x="40" y="1110" class="tn" fill="#7e8ca3">现场：R5 系列在跑（r5c/r5d nohead · PID 21840）· 审计会话活跃 · lead 会话不插手</text>
-<text x="40" y="1128" class="tn" fill="#7e8ca3">证据：h5c_r4d/r5a-r5d_* · 证据_R5前置_vg · 提交链 612c7dc→6bdddb3 · 台账㉟-㊲</text>
+<text x="40" y="1110" class="tn" fill="#7e8ca3">现场：固定项 40.4 ms 待重剖（审计侧下一步）· 台账㉟-㊴已填 · lead 会话不插手</text>
+<text x="40" y="1128" class="tn" fill="#7e8ca3">证据：h5c_r5e/gpu_* · 证据_R5前置_vg · 提交链 612c7dc→7ef1ff0 · 台账㉟-㊴</text>
 <text x="40" y="1146" class="tn" fill="#7e8ca3">数据纪元：275HX＝OV 2026.4.1 · 228V＝OV 2026.5.1 · 跨纪元只看量级 · GPU-only 17.63 t/s 生产独立于本轮结果</text>
 </svg>
