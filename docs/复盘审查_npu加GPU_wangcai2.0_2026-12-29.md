@@ -135,3 +135,13 @@ D 盘余 118.5 GB（已用 533.4）；ov_cache_npuw 81 GiB/233 blobs（OPTIMIZE_
 - **调用结构修正**（完整 stage 序列复核）：每运行实为 **4 个调用**——t=0.06 一个 **2-token 调用**（sched_reserve 后即刻，不计入 prompt 进度：2+13+6+4=25≠23；来源未明，疑状态初始化/探针；fork 侧切分逻辑未定位，线索 `llama-cparams.h:43 fused_gdn_ch` 分块 GDN），随后 prompt 块 13/6/4。每调用 = prefill 图 + decode 图编译/装载/推理。**decode 装载每运行共 4 次，#1–#3 成功，#4（最后 prompt 块 4t）失败**——此前「第 3 个 decode 装载」表述修正为「第 4 个」。npu57/59 CHUNK_REAL 复核同 2/13/6/4 结构（跨配置一致）。
 - **失败调用 IR 复核**：失败调用 dump（`665619574.xml`，6754113B）补比成功调用 B/C（6753489B）：**0 结构差异**——624B 尺寸差纯为节点名长度。IR 内容假设在全部 4 个调用上死亡。
 - **npu61 已启动**（单变量 `-ub 6`，其余与 npu60 配方全同，DUMP_IR 保留）：若调度器按 ubatch 切分，23t → 6/6/6/5 = 5 装载；**预测：若计数制成立，#4 装载失败且该块为 6t——与成功的装载 #3（调用 C，6t）同尺寸，消除块大小混淆**。若切分不变（13/6/4），则 ubatch 非控制点（npu57 结论扩展），下一步转 fork 内部切分逻辑。判定待落。
+
+### 8.6 T1 判定：npu61 差速运行（11:25）——计数制证伪，画像精化
+
+- **实验**：npu61 = npu60 配方＋单变量 `-ub 6`。切分确由 ubatch 控制（CHUNK_REAL=2/6/6/…）；npu57 的 `-ub 256` 无效是因为 ≥23 不起约束。
+- **结果**：失败点＝第 3 个调用（第 2 个 6t prompt 块）**decode compile-start**，签名 `invalid unordered_map<K, T> key`（npu15 时代签名）；非 npu60 的 blob-load `Graph is unavailable`。exit 时 NPU 余 9578 MiB（内存排除再现）。
+- **判定**：**简单计数制（「第 4 装载必败」）证伪**——失败点与签名均随切分模式移动（ubatch128 → 第 4 个 decode 装载阶段；ubatch6 → 第 3 个 decode compile-start）。
+- **bind-reuse 发现**：npu61 调用 C 的 prefill 走了后端复用路径（`bind-reuse bound_to_cur=1 kv_changed=0`，同尺寸未重编译，infer 成功），**decode 却每调用全新编译**（名字逐调用不同）——prefill/decode 复用不对称＝T2 修复入口。
+- **npu56 FOLD 重解读**：其 unordered_map 发生在第 4 个 decode compile-done 之后（装载阶段），与非 FOLD 轮同失败点（第 4 个 decode）仅子阶段不同——「FOLD 触发老签名」修正为「FOLD 改变失败子阶段而非失败点」。
+- **不变量（当前最佳假设）**：单进程内对结构全同的 decode 图反复全新编译（每调用 10980 处 name-only 差异），失败恒在 ≥2 次先前 decode 编译之后的 decode 图阶段；子阶段随切分模式/配置而变。
+- **T2（主修复方向，强化）**：①decode 图每进程编译一次＋跨调用复用（对齐 prefill bind-reuse）；②逐调用 decode IR 名字规范化（稳定缓存键，跨调用缓存命中）。前置调查：读 bind-reuse 判定逻辑，弄清 decode 为何不走复用路径。
