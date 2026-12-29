@@ -269,6 +269,36 @@ OutputVector translate_cpy(const NodeContext & context) {
         size_t elem_size = dst_stride[3];
         FRONT_END_OP_CONVERSION_CHECK(elem_size > 0, "CPY KV cache view update has invalid element size");
         int64_t start_elem = (int64_t) (offset_bytes / elem_size);
+        // [H5C-R3] A recurrent-state writeback that covers the whole flat single-slot cache
+        // replaces the cache outright: publish the source reshaped to the output instead of a
+        // ScatterUpdate over a Range of indices. On the NPU the ScatterUpdate lowering runs on
+        // SHAVE (~6.6 ms per 96 KB layer state, 30 layers = ~197 ms/token, 75% of the decode
+        // step's profiled device time) while the replacement is a pure view/binding.
+        if (op_case == 11 && start_elem == 0) {
+            const int64_t n_write_elems = (int64_t) dst_ggml_shape[2] * (int64_t) dst_ggml_shape[3];
+            const auto kv_shape = context.get_input_shape(1);
+            int64_t kv_elems = 1;
+            bool kv_static = kv_shape.rank().is_static();
+            if (kv_static) {
+                for (const auto & d : kv_shape) {
+                    if (!d.is_static()) {
+                        kv_static = false;
+                        break;
+                    }
+                    kv_elems *= (int64_t) d.get_length();
+                }
+            }
+            if (kv_static && n_write_elems == kv_elems && output_shape.rank().is_static()) {
+                auto flat_shape = ov::op::v0::Constant::create(
+                    ov::element::i64, ov::Shape{static_cast<size_t>(output_shape.rank().get_length())},
+                    output_shape.to_shape());
+                ov::Output<ov::Node> replaced = std::make_shared<ov::op::v1::Reshape>(input, flat_shape, false);
+                if (replaced.get_element_type() != context.get_output_type()) {
+                    replaced = std::make_shared<ov::op::v0::Convert>(replaced, context.get_output_type());
+                }
+                return rename_outputs_with_suffix({replaced}, context.get_name());
+            }
+        }
         // op_case 5: decoder self-attention – write offset advances each step.
         // op_case 6: encoder self-attn or cross-attn – offset fixed at compile time.
         const bool is_decoder_self_attn = (op_case == 5);
