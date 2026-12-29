@@ -24,17 +24,20 @@ except ImportError:
     print("numpy required (pip install numpy)", file=sys.stderr)
     sys.exit(2)
 
-# sidecar type name -> numpy dtype
+# sidecar type name (OV element_type.get_type_name(), short form) -> numpy dtype
 TYPE_MAP = {
-    "float32": np.float32,
-    "float16": np.float16,
-    "float64": np.float64,
-    "bfloat16": None,  # handled manually below
-    "int64": np.int64,
-    "int32": np.int32,
-    "int16": np.int16,
-    "int8": np.int8,
-    "uint8": np.uint8,
+    "f32": np.float32,
+    "f16": np.float16,
+    "f64": np.float64,
+    "bf16": None,  # handled manually below
+    "i64": np.int64,
+    "i32": np.int32,
+    "i16": np.int16,
+    "i8": np.int8,
+    "u64": np.uint64,
+    "u32": np.uint32,
+    "u16": np.uint16,
+    "u8": np.uint8,
     "boolean": np.bool_,
 }
 
@@ -52,8 +55,8 @@ def load_sidecar(path):
 
 def load_bin(bin_path, shape, type_name):
     raw = np.fromfile(bin_path, dtype=np.uint8)
-    if type_name == "bfloat16":
-        # bfloat16: reinterpret as uint16 then widen to float32 (top 16 bits)
+    if type_name == "bf16":
+        # bf16: reinterpret as uint16 then widen to float32 (top 16 bits)
         if raw.size % 2 != 0:
             return None
         u16 = raw.view(np.uint16)
@@ -75,6 +78,11 @@ def load_bin(bin_path, shape, type_name):
 def compare_pair(a_bin, b_bin, shape_a, type_a, shape_b, type_b, atol, rtol):
     if shape_a != shape_b or type_a != type_b:
         return {"status": "STRUCT", "detail": f"shape {shape_a}/{type_a} vs {shape_b}/{type_b}"}
+    # Bitwise pre-check: identical raw bytes are identical regardless of NaN
+    # semantics (strictest tier; also makes all-NaN placeholders comparable).
+    with open(a_bin, "rb") as fa, open(b_bin, "rb") as fb:
+        if fa.read() == fb.read():
+            return {"status": "OK", "bitwise": True, "n": os.path.getsize(a_bin)}
     arr_a = load_bin(a_bin, shape_a, type_a)
     arr_b = load_bin(b_bin, shape_b, type_b)
     if arr_a is None or arr_b is None:
@@ -90,15 +98,19 @@ def compare_pair(a_bin, b_bin, shape_a, type_a, shape_b, type_b, atol, rtol):
                 "mismatch": bad, "n": int(arr_a.size)}
     fa = arr_a.astype(np.float64)
     fb = arr_b.astype(np.float64)
+    nan_a = int(np.count_nonzero(np.isnan(fa)))
+    nan_b = int(np.count_nonzero(np.isnan(fb)))
     abs_diff = np.abs(fa - fb)
     denom = np.maximum(np.abs(fb), 1e-12)
     rel_diff = abs_diff / denom
-    ok = np.isclose(fa, fb, atol=atol, rtol=rtol)
+    # equal_nan: matching NaN positions count as close (dump-time placeholders);
+    # NaN vs finite value remains a mismatch.
+    ok = np.isclose(fa, fb, atol=atol, rtol=rtol, equal_nan=True)
     bad = int(np.count_nonzero(~ok))
     max_abs = float(abs_diff.max()) if abs_diff.size else 0.0
     max_rel = float(np.where(np.isfinite(rel_diff), rel_diff, 0.0).max()) if rel_diff.size else 0.0
     return {"status": "OK" if bad == 0 else "DIFF", "max_abs": max_abs, "max_rel": max_rel,
-            "mismatch": bad, "n": int(arr_a.size)}
+            "mismatch": bad, "n": int(arr_a.size), "nan": (nan_a, nan_b)}
 
 
 def main():
@@ -128,7 +140,7 @@ def main():
 
     idx_a, idx_b = index(dir_a), index(dir_b)
     keys = sorted(set(idx_a) | set(idx_b))
-    n_ok = n_diff = n_struct = n_miss = 0
+    n_ok = n_diff = n_struct = n_miss = n_bitwise = 0
     for key in keys:
         tag, seq, name = key
         if key not in idx_a or key not in idx_b:
@@ -142,6 +154,8 @@ def main():
         st = r["status"]
         if st == "OK":
             n_ok += 1
+            if r.get("bitwise"):
+                n_bitwise += 1
         elif st == "DIFF":
             n_diff += 1
         else:
@@ -149,9 +163,11 @@ def main():
         extra = ""
         if "max_abs" in r:
             extra = f" max_abs={r['max_abs']:.6g} max_rel={r.get('max_rel', 0):.6g} mismatch={r['mismatch']}/{r['n']}"
+            if "nan" in r and (r["nan"][0] or r["nan"][1]):
+                extra += f" nan=({r['nan'][0]},{r['nan'][1]})"
         print(f"[{st:>4}] {tag}_{seq}_{name} shape={shape_a} type={type_a}{extra}"
               + (f" | {r['detail']}" if "detail" in r else ""))
-    print(f"\nSUMMARY: ok={n_ok} diff={n_diff} struct/load={n_struct} missing={n_miss} "
+    print(f"\nSUMMARY: ok={n_ok} (bitwise={n_bitwise}) diff={n_diff} struct/load={n_struct} missing={n_miss} "
           f"(atol={atol} rtol={rtol})")
     sys.exit(0 if (n_diff == 0 and n_struct == 0 and n_miss == 0) else 1)
 
