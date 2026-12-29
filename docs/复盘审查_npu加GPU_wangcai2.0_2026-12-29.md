@@ -169,3 +169,19 @@ D 盘余 118.5 GB（已用 533.4）；ov_cache_npuw 81 GiB/233 blobs（OPTIMIZE_
 **验证计划（npu62/63）**：npu60 配方（ubatch128）与 npu61 配方（-ub 6）各一发；预期 decode 编译 ≤1 次/运行、#3/#4 位置不再失败、prompt 完成、decode 出 token；数值抽查（HC=a 恒等退化路径对 CPU 参照对拍）。
 
 **开放问题（不阻塞 T2）**：①开场 2t 调用来源（t=0.06 固定启动路径，非 ubatch 驱动，npu60/61 同现）；②npu61 decode pass 为何仅在 C（复用命中）后出现而 A/B 后没有；③decode pass 与 prefill pass graph_key 失配的确切字段（n_leaves 或 last_node_name，需插桩）。
+
+### 8.8 T2 实现与验证判定（轮 5，npu62/62b 通关，npu63 进行中）
+
+**实现**（`9d691fe`，overlay 哈希 A2ADB087... 一致）：`ov_decode_singleton` 进程级单例＋双点复用（prefill 路径 decode 半图＋decode pass）；首个 fresh decode 编译发布单例，后续 `create_infer_request`；条件＝device/is_static/is_stateful/ctx_per_seq（levels 禁用域）。4 个 `[T2]` 日志串埋点。构建两次：首跑 2 个类型错误（`create_infer_request()` 返回值 vs shared_ptr，按 shared-cache 先例 `make_shared` 包装修复），二建 BUILD_OK。
+
+**配方取证定谳**（复现前置）：设备选择走 `GGML_OPENVINO_DEVICE=NPU` 环境变量非 `-dev`（ggml-openvino.cpp:1790 guard，首跑 fastfail 被 guard 拦截）；fork 的 llama-cli spawn 本地 server 子进程（srv 行来源），prompt 走 `/v1/chat/completions`＋chat template 开销 ~22 token；**npu60/61 prompt＝「你好」**（1 raw＋22＝23 渲染→13/6/4）。
+
+**验证判定（以日志为准）**：
+
+1. **npu62（机制验证）**：23-raw 算术 prompt→45 渲染（22 template token），切分 2/13/28/4（结构与 npu60 异，机制仍可验）。**5/5 标记全触发**（POPULATED×1 开场＋HIT×3 prefill 路径＋HIT decode pass）——单例在两种 prompt 结构下均工作。**生成出 2 token（577.71 ms，1.73 t/s，文本「//」）＝战役首次 decode 出 token**。但**退出 fastfail 0xC0000409**：事件日志实锤 faulting module＝`npu_level_zero_umd.dll`（NPU 驱动 32.0.100.4297）@0xdd719——进程级静态 CompiledModel 单例在静态析构期销毁晚于驱动 teardown 启动（npu60 缓存模型在后端关闭期销毁故干净退出）。**修复 `d0c5d97`**：单例槽改故意泄漏堆分配（永不释放，进程退出由 OS/驱动回收）。
+2. **npu62b（「你好」配方＝npu60 结构完全复现＋泄漏修复）＝T2 通关（PASS）**：开场 2t→POPULATED；13/6/4→HIT×3（progress 0.57/0.83 证实 23 渲染；**含 npu60 失败的第 4 个 decode 编译位置经 HIT 通过**）；HIT decode pass；生成 2 token（594.69 ms，1.7 t/s）；**退出干净「Exiting...」＋exit=0**（对照 npu62 无 Exiting 行＋驱动 fastfail）。计时：prompt eval 588497 ms/23t、eval 594.69 ms/2t——**V1/V2 收益门基线数据点 1**。
+3. **npu63（`-ub 6` 差速臂）**：12:38 启动，待判定。预期 npu61 结构（开场 2t＋6t 块）；旧代码败在第 3 个 decode 编译（unordered_map 子阶段）；T2 应以 HIT 回避。
+
+**判定边界（审查 #1 建议②接纳）**：T2＝**触发消除型回避**——blob-load 签名（Graph is unavailable，npu60 臂）经冗余 decode 编译消除而回避；**unordered_map 家族（npu15/npu56/npu61）单独登记为驱动/插件层独立根因，T2 未修根因、判定不声称根因已修**。npu63 判定将检验 unordered_map 子阶段是否同样经触发消除回避：若回避，支持「触发条件＝冗余 decode 编译累积」；若未回避，unordered_map 家族独立根因直接暴露。
+
+**数值正确性不在 T2 判定内**：生成文本「//」为退化输出（trunk-view 切片模型＋2 token 预算），属 V1 数值对拍范畴（logits/KV/状态三档，HC=a 恒等退化路径首验）。
