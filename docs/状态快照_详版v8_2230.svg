@@ -1,0 +1,235 @@
+<svg viewBox="0 0 680 1166" width="680" height="1166" xmlns="http://www.w3.org/2000/svg">
+<title>WangCai 2.0 NPU+GPU 状态快照 2230 详版 v8（深色版·R5 收口止损结案态）</title>
+<style>
+.c-green{--nb:rgba(34,197,94,.09);--no:#22c55e;--nt:#4ade80;--ns:#8ad9a6}
+.c-amber{--nb:rgba(245,158,11,.10);--no:#f59e0b;--nt:#fbbf24;--ns:#d9b878}
+.c-pink{--nb:rgba(244,63,94,.09);--no:#f43f5e;--nt:#fb7185;--ns:#eda3b1}
+.c-gray{--nb:rgba(100,116,139,.10);--no:#64748b;--nt:#94a3b8;--ns:#7e8ca3}
+.c-blue{--nb:rgba(59,130,246,.10);--no:#3b82f6;--nt:#60a5fa;--ns:#93b8f5}
+.th{font:500 13px sans-serif}.tt{font:500 15px sans-serif}.ts{font:400 12px sans-serif}.tn{font:400 11px sans-serif}.to{font:400 10.5px sans-serif}
+.arr{marker-end:url(#ah);stroke:#64748b;stroke-width:1.5;fill:none}
+</style>
+<defs>
+<marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+<path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+</marker>
+</defs>
+<rect x="0" y="0" width="680" height="1166" fill="#14161b"/>
+
+<text x="40" y="34" class="tt" fill="#f1f5f9">WangCai 2.0 NPU+GPU 状态快照 · 详版（22:30 · R5 收口止损结案 · v8）</text>
+<text x="40" y="54" class="ts" fill="#94a3b8">通道 A split-verify 止损结案：S 真值 0.82/0.72/0.65 ≪ 1.10 · 图/调度杠杆穷尽（四消融 FALSIFIED）· u4＝格式下限</text>
+
+<g>
+<rect x="40" y="66" width="14" height="10" rx="2" fill="#22c55e"/>
+<text x="60" y="75" class="ts" fill="#cbd5e1" dominant-baseline="central">完成</text>
+<rect x="112" y="66" width="14" height="10" rx="2" fill="#f59e0b"/>
+<text x="132" y="75" class="ts" fill="#cbd5e1" dominant-baseline="central">进行中</text>
+<rect x="200" y="66" width="14" height="10" rx="2" fill="#f43f5e"/>
+<text x="220" y="75" class="ts" fill="#cbd5e1" dominant-baseline="central">阻塞</text>
+<rect x="276" y="66" width="14" height="10" rx="2" fill="#64748b"/>
+<text x="296" y="75" class="ts" fill="#cbd5e1" dominant-baseline="central">未开工</text>
+<text x="640" y="75" class="ts" fill="#94a3b8" text-anchor="end" dominant-baseline="central">总体：8/8 · 判定收口 · 19 提交待推</text>
+</g>
+
+<text x="40" y="116" class="th" fill="#e2e8f0">一 · 架构主线：双上下文 verify-only（判定收口：split-verify 亏损失效）</text>
+<g class="c-green">
+<rect x="40" y="126" width="280" height="64" rx="8" fill="var(--nb)" stroke="var(--no)" stroke-width="0.5"/>
+<text x="52" y="146" class="ts" fill="var(--nt)">● GPU base · Vulkan 生产态 100%</text>
+<text x="52" y="163" class="tn" fill="var(--ns)">warm 19.9 t/s＝50.3-57 ms/t 生产兜底</text>
+<text x="52" y="179" class="tn" fill="var(--ns)">dflash2 21.3 t/s · a=0.342 实测</text>
+</g>
+<g class="c-green">
+<rect x="360" y="126" width="280" height="64" rx="8" fill="var(--nb)" stroke="var(--no)" stroke-width="0.5"/>
+<text x="372" y="146" class="ts" fill="var(--nt)">● NPU verify · 工程资产保留</text>
+<text x="372" y="163" class="tn" fill="var(--ns)">v_n(M)=70.2/81.6/82.9 设备 raw</text>
+<text x="372" y="179" class="tn" fill="var(--ns)">v(2,40)=55.7 锚点稳定 · h=0.40 ms</text>
+</g>
+<line class="arr" x1="320" y1="158" x2="358" y2="158"/>
+<text x="339" y="150" class="to" fill="#64748b" text-anchor="middle">hop</text>
+
+<text x="40" y="214" class="th" fill="#e2e8f0">二 · NPU 图链路四段（08:40 卡②编译 → 现四段全绿 · decode 58.5 ms/t）</text>
+<g class="c-green">
+<rect x="40" y="224" width="140" height="56" rx="8" fill="var(--nb)" stroke="var(--no)" stroke-width="0.5"/>
+<text x="110" y="244" class="ts" fill="var(--nt)" text-anchor="middle">① translate 100%</text>
+<text x="110" y="262" class="tn" fill="var(--ns)" text-anchor="middle">4 pass 全清零</text>
+</g>
+<line class="arr" x1="180" y1="252" x2="198" y2="252"/>
+<g class="c-green">
+<rect x="200" y="224" width="140" height="56" rx="8" fill="var(--nb)" stroke="var(--no)" stroke-width="0.5"/>
+<text x="270" y="244" class="ts" fill="var(--nt)" text-anchor="middle">② 编译 100%</text>
+<text x="270" y="262" class="tn" fill="var(--ns)" text-anchor="middle">R4 bind-reuse 全命中</text>
+</g>
+<line class="arr" x1="340" y1="252" x2="358" y2="252"/>
+<g class="c-green">
+<rect x="360" y="224" width="140" height="56" rx="8" fill="var(--nb)" stroke="var(--no)" stroke-width="0.5"/>
+<text x="430" y="244" class="ts" fill="var(--nt)" text-anchor="middle">③ blob 装载 100%</text>
+<text x="430" y="262" class="tn" fill="var(--ns)" text-anchor="middle">EXIT=0 loaded NPU</text>
+</g>
+<line class="arr" x1="500" y1="252" x2="518" y2="252"/>
+<g class="c-green">
+<rect x="520" y="224" width="120" height="56" rx="8" fill="var(--nb)" stroke="var(--no)" stroke-width="0.5"/>
+<text x="580" y="244" class="ts" fill="var(--nt)" text-anchor="middle">④ 执行 100%</text>
+<text x="580" y="262" class="tn" fill="var(--ns)" text-anchor="middle">16 tok MATCH</text>
+</g>
+<g class="c-green">
+<rect x="40" y="288" width="600" height="32" rx="8" fill="var(--nb)" stroke="var(--no)" stroke-width="0.5"/>
+<text x="52" y="308" class="tn" fill="var(--ns)">根因链：npu42→T2＋R2 复用；R3 GDN 写回 75%→快速路径；R4 key 碰撞→chunk 缓存键（全命中）</text>
+</g>
+
+<text x="40" y="344" class="th" fill="#e2e8f0">三 · 引擎侧（llama.cpp B 线）与固化</text>
+<g class="c-green">
+<rect x="40" y="354" width="280" height="76" rx="8" fill="var(--nb)" stroke="var(--no)" stroke-width="0.5"/>
+<text x="52" y="374" class="ts" fill="var(--nt)">● B 主干＋R2/R3/R4/R4b 修复 100%</text>
+<text x="52" y="392" class="tn" fill="var(--ns)">40 层全过 · partial load 542→301</text>
+<text x="52" y="408" class="tn" fill="var(--ns)">R2/R4 复用链：NPU 404→58.5·decoder 1.5 ms</text>
+<text x="52" y="424" class="tn" fill="var(--ns)">R6-R10 消融：四 FALSIFIED·杠杆穷尽</text>
+</g>
+<g class="c-amber">
+<rect x="360" y="354" width="280" height="76" rx="8" fill="var(--nb)" stroke="var(--no)" stroke-width="0.5"/>
+<text x="372" y="374" class="ts" fill="var(--nt)">● 固化缺口 · 19 提交待 push</text>
+<text x="372" y="392" class="tn" fill="var(--ns)">612c7dc→2ba290f（审计波 ㉚-）</text>
+<text x="372" y="408" class="tn" fill="var(--ns)">台账㉟-㊾已填 · README 待裁决</text>
+<text x="372" y="424" class="tn" fill="var(--ns)">push 待裁决 · v8 快照已入库</text>
+</g>
+
+<text x="40" y="454" class="th" fill="#e2e8f0">四 · 物料与内存账</text>
+<g class="c-green">
+<rect x="40" y="464" width="280" height="62" rx="8" fill="var(--nb)" stroke="var(--no)" stroke-width="0.5"/>
+<text x="52" y="484" class="ts" fill="var(--nt)">● 双视图物料 100%（含 5 项近似）</text>
+<text x="52" y="501" class="tn" fill="var(--ns)">GPU base 911 张量 15.54 GB · NPU 302 视图 2.93 GB</text>
+<text x="52" y="517" class="tn" fill="var(--ns)">GDN beta/gate · conv 直通 · K/V=0 · MoE · PLE 恒等</text>
+</g>
+<g class="c-green">
+<rect x="360" y="464" width="280" height="62" rx="8" fill="var(--nb)" stroke="var(--no)" stroke-width="0.5"/>
+<text x="372" y="484" class="ts" fill="var(--nt)">● 生产态内存账已核算</text>
+<text x="372" y="501" class="tn" fill="var(--ns)">~24-26 GB / 31.65 GB UMA · GPU 侧 13.4 · CPU 20.8</text>
+<text x="372" y="517" class="tn" fill="var(--ns)">base 专家 10.97 GB（84.3%）· 激活 342.9 MB/token</text>
+</g>
+
+<text x="40" y="550" class="th" fill="#e2e8f0">五 · 收益判定（R5 收口：G1/G2 不过 → 止损结案）</text>
+<g class="c-green">
+<rect x="40" y="560" width="186" height="74" rx="8" fill="var(--nb)" stroke="var(--no)" stroke-width="0.5"/>
+<text x="52" y="580" class="ts" fill="var(--nt)">t_b = 50.3-57 ms/t</text>
+<text x="52" y="597" class="tn" fill="var(--ns)">Vulkan warm 19.9 t/s 实测</text>
+<text x="52" y="613" class="tn" fill="var(--ns)">dflash2 21.3 t/s 同带</text>
+<text x="52" y="629" class="tn" fill="var(--ns)">a=0.342 实测（假设 0.507）</text>
+</g>
+<g class="c-green">
+<rect x="237" y="560" width="186" height="74" rx="8" fill="var(--nb)" stroke="var(--no)" stroke-width="0.5"/>
+<text x="249" y="580" class="ts" fill="var(--nt)">v_n(M) 三臂实测</text>
+<text x="249" y="597" class="tn" fill="var(--ns)">70.2/81.6/82.9 设备 raw</text>
+<text x="249" y="613" class="tn" fill="var(--ns)">v(2,40)=55.7 锚点稳定</text>
+<text x="249" y="629" class="tn" fill="var(--ns)">h=0.40 ms 可忽略</text>
+</g>
+<g class="c-green">
+<rect x="434" y="560" width="206" height="74" rx="8" fill="var(--nb)" stroke="var(--no)" stroke-width="0.5"/>
+<text x="446" y="580" class="ts" fill="var(--nt)">S 真值（收口·㊾）</text>
+<text x="446" y="597" class="tn" fill="var(--ns)">k=1：0.82 · k=2：0.72</text>
+<text x="446" y="613" class="tn" fill="var(--ns)">k=3：0.65 ≪ 1.10</text>
+<text x="446" y="629" class="tn" fill="var(--ns)">G1/G2 不过 → 止损</text>
+</g>
+<g class="c-green">
+<rect x="40" y="642" width="600" height="48" rx="8" fill="var(--nb)" stroke="var(--no)" stroke-width="0.5"/>
+<text x="52" y="661" class="tn" fill="var(--nt)">收口：v_g∈[18.2,103.0] 重量流下界＋v_n 固定项 → 结构性亏损；G3 三件齐备、handoff 未做（门已不过）</text>
+<text x="52" y="679" class="tn" fill="var(--ns)">图/调度杠杆穷尽：R6-R10 四消融 FALSIFIED · u4＝NPU 格式下限（R12 反向确认）· 剩余＝模型侧/门口径</text>
+</g>
+
+<text x="40" y="714" class="th" fill="#e2e8f0">六 · 里程碑与剩余路径（完成度总览 · 8/8 跑通＋判定收口）</text>
+<g class="c-green">
+<rect x="40" y="724" width="145" height="46" rx="8" fill="var(--nb)" stroke="var(--no)" stroke-width="0.5"/>
+<text x="112" y="742" class="tn" fill="var(--nt)" text-anchor="middle">方案门·预注册</text>
+<text x="112" y="758" class="to" fill="var(--ns)" text-anchor="middle">100%</text>
+</g>
+<g class="c-green">
+<rect x="197" y="724" width="145" height="46" rx="8" fill="var(--nb)" stroke="var(--no)" stroke-width="0.5"/>
+<text x="269" y="742" class="tn" fill="var(--nt)" text-anchor="middle">物料·加载器</text>
+<text x="269" y="758" class="to" fill="var(--ns)" text-anchor="middle">100%</text>
+</g>
+<g class="c-green">
+<rect x="354" y="724" width="145" height="46" rx="8" fill="var(--nb)" stroke="var(--no)" stroke-width="0.5"/>
+<text x="426" y="742" class="tn" fill="var(--nt)" text-anchor="middle">设计/审计/语义</text>
+<text x="426" y="758" class="to" fill="var(--ns)" text-anchor="middle">100%</text>
+</g>
+<g class="c-green">
+<rect x="511" y="724" width="129" height="46" rx="8" fill="var(--nb)" stroke="var(--no)" stroke-width="0.5"/>
+<text x="575" y="742" class="tn" fill="var(--nt)" text-anchor="middle">prefill 四图</text>
+<text x="575" y="758" class="to" fill="var(--ns)" text-anchor="middle">100%</text>
+</g>
+<g class="c-green">
+<rect x="40" y="776" width="145" height="46" rx="8" fill="var(--nb)" stroke="var(--no)" stroke-width="0.5"/>
+<text x="112" y="794" class="tn" fill="var(--nt)" text-anchor="middle">decode 链路</text>
+<text x="112" y="810" class="to" fill="var(--ns)" text-anchor="middle">100% · 58.5 ms/t</text>
+</g>
+<g class="c-green">
+<rect x="197" y="776" width="145" height="46" rx="8" fill="var(--nb)" stroke="var(--no)" stroke-width="0.5"/>
+<text x="269" y="794" class="tn" fill="var(--nt)" text-anchor="middle">GPU 生产兜底</text>
+<text x="269" y="810" class="to" fill="var(--ns)" text-anchor="middle">100% · 19.9 t/s</text>
+</g>
+<g class="c-green">
+<rect x="354" y="776" width="145" height="46" rx="8" fill="var(--nb)" stroke="var(--no)" stroke-width="0.5"/>
+<text x="426" y="794" class="tn" fill="var(--nt)" text-anchor="middle">R5 门 100%</text>
+<text x="426" y="810" class="to" fill="var(--ns)" text-anchor="middle">收口 · 止损结案</text>
+</g>
+<g class="c-amber">
+<rect x="511" y="776" width="129" height="46" rx="8" fill="var(--nb)" stroke="var(--no)" stroke-width="0.5"/>
+<text x="575" y="794" class="tn" fill="var(--nt)" text-anchor="middle">补账·固化 90%</text>
+<text x="575" y="810" class="to" fill="var(--ns)" text-anchor="middle">19 提交待推</text>
+</g>
+
+<text x="40" y="846" class="th" fill="#e2e8f0">七 · 剩余路径（判定收口 → 仅治理归档）</text>
+<g class="c-green">
+<rect x="40" y="856" width="136" height="56" rx="8" fill="var(--nb)" stroke="var(--no)" stroke-width="0.5"/>
+<text x="108" y="876" class="tn" fill="var(--nt)" text-anchor="middle">R4-R5 收口</text>
+<text x="108" y="892" class="to" fill="var(--ns)" text-anchor="middle">S=0.82/0.72/0.65</text>
+<text x="108" y="906" class="to" fill="var(--ns)" text-anchor="middle">止损结案 · ㊾</text>
+</g>
+<line class="arr" x1="176" y1="884" x2="190" y2="884"/>
+<g class="c-green">
+<rect x="192" y="856" width="136" height="56" rx="8" fill="var(--nb)" stroke="var(--no)" stroke-width="0.5"/>
+<text x="260" y="876" class="tn" fill="var(--nt)" text-anchor="middle">R6-R10 消融 100%</text>
+<text x="260" y="892" class="to" fill="var(--ns)" text-anchor="middle">四 FALSIFIED 落账</text>
+<text x="260" y="906" class="to" fill="var(--ns)" text-anchor="middle">u4 下限 · R12 ㊽</text>
+</g>
+<line class="arr" x1="328" y1="884" x2="342" y2="884"/>
+<g class="c-amber">
+<rect x="344" y="856" width="136" height="56" rx="8" fill="var(--nb)" stroke="var(--no)" stroke-width="0.5"/>
+<text x="412" y="876" class="tn" fill="var(--nt)" text-anchor="middle">治理归档 20%</text>
+<text x="412" y="892" class="to" fill="var(--ns)" text-anchor="middle">push · README · ㊿</text>
+<text x="412" y="906" class="to" fill="var(--ns)" text-anchor="middle">冷编译 · 退出挂起</text>
+</g>
+<line class="arr" x1="480" y1="884" x2="494" y2="884"/>
+<g class="c-gray">
+<rect x="496" y="856" width="144" height="56" rx="8" fill="var(--nb)" stroke="var(--no)" stroke-width="0.5"/>
+<text x="568" y="876" class="tn" fill="var(--nt)" text-anchor="middle">模型侧方向 0%</text>
+<text x="568" y="892" class="to" fill="var(--ns)" text-anchor="middle">权重字节 · 层数</text>
+<text x="568" y="906" class="to" fill="var(--ns)" text-anchor="middle">非本 bench 可动</text>
+</g>
+
+<text x="40" y="936" class="th" fill="#e2e8f0">八 · 下一步（收口后：治理＋可选资产）</text>
+<g class="c-amber">
+<rect x="40" y="946" width="295" height="48" rx="8" fill="var(--nb)" stroke="var(--no)" stroke-width="0.5"/>
+<text x="52" y="966" class="ts" fill="var(--nt)">● P0：push 19 提交 · README 双态</text>
+<text x="52" y="983" class="tn" fill="var(--ns)">台账归档㊿ · v8 快照已入库 · 待你裁决</text>
+</g>
+<g class="c-amber">
+<rect x="345" y="946" width="295" height="48" rx="8" fill="var(--nb)" stroke="var(--no)" stroke-width="0.5"/>
+<text x="357" y="966" class="ts" fill="var(--nt)">● P1：可选工程资产保留</text>
+<text x="357" y="983" class="tn" fill="var(--ns)">v_n 锚点 · hcskip 代码（默认关）· dump 钩子</text>
+</g>
+<g class="c-gray">
+<rect x="40" y="1000" width="295" height="48" rx="8" fill="var(--nb)" stroke="var(--no)" stroke-width="0.5"/>
+<text x="52" y="1020" class="ts" fill="var(--nt)">○ P2：模型侧方向（非本 bench）</text>
+<text x="52" y="1037" class="tn" fill="var(--ns)">权重字节／层数 · 门口径修订须先预注册</text>
+</g>
+<g class="c-gray">
+<rect x="345" y="1000" width="295" height="48" rx="8" fill="var(--nb)" stroke="var(--no)" stroke-width="0.5"/>
+<text x="357" y="1020" class="ts" fill="var(--nt)">○ P3：治理余项</text>
+<text x="357" y="1037" class="tn" fill="var(--ns)">冷编译 394 s 缓存持久化 · 退出挂起修复</text>
+</g>
+
+<text x="40" y="1074" class="tn" fill="#7e8ca3">口径：设备时间＝OV raw infer 稳态 · 端到端＝eval 时间 · 编译单列；数值正确性只用真实全量权重路径判定</text>
+<text x="40" y="1092" class="tn" fill="#7e8ca3">纪律：每轮单杠杆＋显式 FALSIFIED · 门先预注册后填数 · exit=0≠正常 · 改门口径须先预注册修订</text>
+<text x="40" y="1110" class="tn" fill="#7e8ca3">现场：运行全停（无 llama 进程）· 审计侧波已落账㊵-㊾ · lead 会话 §6.5/§6.6 登记完毕</text>
+<text x="40" y="1128" class="tn" fill="#7e8ca3">证据：证据_R5端到端实测 · h5c_r6-r12_* · 提交链 612c7dc→2ba290f · 台账㉟-㊾</text>
+<text x="40" y="1146" class="tn" fill="#7e8ca3">数据纪元：275HX＝OV 2026.4.1 · 228V＝OV 2026.5.1 · 跨纪元只看量级 · GPU-only 17.63-19.9 t/s 生产独立于本轮结果</text>
+</svg>
