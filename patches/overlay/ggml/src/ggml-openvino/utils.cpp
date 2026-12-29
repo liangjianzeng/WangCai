@@ -393,6 +393,35 @@ static std::string compiled_graph_key(const ggml_cgraph * graph,
     return disk_cache || has_weight_buffer_id ? key : std::string{};
 }
 
+// [T2] Process-level decode-graph singleton. With decode levels disabled the decode graph is
+// one full-ctx 1-token graph, structurally identical across calls (IR deep-diff npu60/61: 0
+// type+shape diffs over 13180 layers). Compile it once per process, share the CompiledModel:
+// the accumulated fresh decode compiles trip the driver at the 3rd/4th one (npu60: 4th decode
+// load 'Graph is unavailable'; npu61: 3rd compile-start 'invalid unordered_map'). Conditions
+// stored below; mismatch falls back to fresh compile. Scope: static path, levels disabled.
+struct ov_decode_singleton {
+    ov::CompiledModel model;
+    std::vector<std::string> input_names;
+    std::vector<std::string> output_names;
+    std::string device;
+    bool is_static = false;
+    bool is_stateful = false;
+    int ctx_per_seq = 0;
+};
+
+static std::mutex g_decode_singleton_mutex;
+static std::shared_ptr<ov_decode_singleton> g_decode_singleton;
+
+static std::shared_ptr<ov_decode_singleton> decode_singleton_match(const std::string & device, bool is_static,
+                                                                   bool is_stateful, int ctx_per_seq) {
+    std::lock_guard<std::mutex> lock(g_decode_singleton_mutex);
+    if (!g_decode_singleton || g_decode_singleton->device != device || g_decode_singleton->is_static != is_static ||
+        g_decode_singleton->is_stateful != is_stateful || g_decode_singleton->ctx_per_seq != ctx_per_seq) {
+        return nullptr;
+    }
+    return g_decode_singleton;
+}
+
 static std::string dynamic_graph_signature(const ggml_cgraph * graph,
                                            const GgmlOvDecoder & decoder,
                                            const ModelParams & params) {
@@ -2476,12 +2505,29 @@ enum ggml_status ov_graph_compute_static(ggml_cgraph * cgraph, const std::shared
             build_static_model(ggml_decoder_prefill, "prefill", model_prefill, compiled_model_prefill,
                                infer_request_prefill, prefill_conversion_end_time, prefill_compile_end_time,
                                fp_prefill, &cached_in_prefill, &cached_out_prefill);
+            // [T2] Decode half is the same full-ctx 1-token graph on every prefill pass; reuse
+            // the process-level CompiledModel instead of recompiling (see ov_decode_singleton).
+            const bool t2_eligible = !decode_levels_active && decode_level == 0 && !no_kv_cache;
+            auto t2_singleton = t2_eligible ? decode_singleton_match(device, is_static, stateful, m_params.ctx_per_seq)
+                                            : nullptr;
+            bool t2_hit = false;
             if (no_kv_cache) {
                 model_decode = model_prefill;
                 compiled_model_decode = compiled_model_prefill;
                 infer_request_decode = infer_request_prefill;
                 decode_conversion_end_time = prefill_conversion_end_time;
                 decode_compile_end_time = prefill_compile_end_time;
+            } else if (t2_singleton && !t2_singleton->input_names.empty()) {
+                compiled_model_decode = t2_singleton->model;
+                infer_request_decode = std::make_shared<ov::InferRequest>(t2_singleton->model.create_infer_request());
+                decode_conversion_end_time = decode_compile_end_time = ggml_time_us();
+                cached_in_decode = t2_singleton->input_names;
+                cached_out_decode = t2_singleton->output_names;
+                t2_hit = true;
+                if (std::getenv("GGML_OPENVINO_DEBUG_VIEW") != nullptr) {
+                    fprintf(stderr, "ggml-openvino: [T2] decode-singleton HIT (prefill-pass decode half)\n");
+                    fflush(stderr);
+                }
             } else {
                 build_static_model(ggml_decoder_decode, "decode", model_decode, compiled_model_decode,
                                    infer_request_decode, decode_conversion_end_time, decode_compile_end_time,
@@ -2529,6 +2575,24 @@ enum ggml_status ov_graph_compute_static(ggml_cgraph * cgraph, const std::shared
                 }
                 for (const auto & ov_output : model_decode->get_results()) {
                     ov_output_names_decode_local.push_back(ov_output->get_friendly_name());
+                }
+            }
+            // [T2] Publish the singleton from the first fresh decode compile; a condition
+            // mismatch replaces the stale entry (in-flight users hold shared_ptr copies).
+            if (t2_eligible && model_decode && !t2_hit) {
+                std::lock_guard<std::mutex> t2_lock(g_decode_singleton_mutex);
+                auto t2_pub = std::make_shared<ov_decode_singleton>();
+                t2_pub->model = compiled_model_decode;
+                t2_pub->input_names = ov_input_names_decode_local;
+                t2_pub->output_names = ov_output_names_decode_local;
+                t2_pub->device = device;
+                t2_pub->is_static = is_static;
+                t2_pub->is_stateful = stateful;
+                t2_pub->ctx_per_seq = m_params.ctx_per_seq;
+                g_decode_singleton = t2_pub;
+                if (std::getenv("GGML_OPENVINO_DEBUG_VIEW") != nullptr) {
+                    fprintf(stderr, "ggml-openvino: [T2] decode-singleton POPULATED (prefill-pass decode half)\n");
+                    fflush(stderr);
                 }
             }
             if (no_kv_cache) {
@@ -2602,22 +2666,58 @@ enum ggml_status ov_graph_compute_static(ggml_cgraph * cgraph, const std::shared
             int64_t level_conversion_end_time;
             int64_t level_compile_end_time;
             ov::CompiledModel compiled_model_level;
-            // Decode level graphs stay on the compile path (shared weights bank -- see the dual
-            // branch comment); only their conversion would benefit and it is the cheap one.
-            build_static_model(decoder_level, "decode", model_level, compiled_model_level, infer_request,
-                               level_conversion_end_time, level_compile_end_time);
+            std::vector<std::string> ov_input_names_level_local;
+            std::vector<std::string> ov_output_names_level_local;
+            // [T2] Decode pass builds the same full-ctx 1-token graph as the prefill passes'
+            // decode half; reuse the process-level CompiledModel when conditions match.
+            const bool t2_eligible = decode_level == 0 && !decode_levels_active && !no_kv_cache;
+            auto t2_singleton = t2_eligible ? decode_singleton_match(device, is_static, stateful, m_params.ctx_per_seq)
+                                            : nullptr;
+            bool t2_hit = false;
+            if (t2_singleton && !t2_singleton->input_names.empty()) {
+                compiled_model_level = t2_singleton->model;
+                infer_request = std::make_shared<ov::InferRequest>(t2_singleton->model.create_infer_request());
+                level_conversion_end_time = level_compile_end_time = ggml_time_us();
+                ov_input_names_level_local = t2_singleton->input_names;
+                ov_output_names_level_local = t2_singleton->output_names;
+                t2_hit = true;
+                if (std::getenv("GGML_OPENVINO_DEBUG_VIEW") != nullptr) {
+                    fprintf(stderr, "ggml-openvino: [T2] decode-singleton HIT (decode pass)\n");
+                    fflush(stderr);
+                }
+            } else {
+                // Decode level graphs stay on the compile path (shared weights bank -- see the dual
+                // branch comment); only their conversion would benefit and it is the cheap one.
+                build_static_model(decoder_level, "decode", model_level, compiled_model_level, infer_request,
+                                   level_conversion_end_time, level_compile_end_time);
+                for (const auto & ov_param : model_level->get_parameters()) {
+                    ov_input_names_level_local.push_back(ov_param->get_friendly_name());
+                }
+                for (const auto & ov_output : model_level->get_results()) {
+                    ov_output_names_level_local.push_back(ov_output->get_friendly_name());
+                }
+                // [T2] Publish the singleton from the first fresh decode compile.
+                if (t2_eligible && model_level && !t2_hit) {
+                    std::lock_guard<std::mutex> t2_lock(g_decode_singleton_mutex);
+                    auto t2_pub = std::make_shared<ov_decode_singleton>();
+                    t2_pub->model = compiled_model_level;
+                    t2_pub->input_names = ov_input_names_level_local;
+                    t2_pub->output_names = ov_output_names_level_local;
+                    t2_pub->device = device;
+                    t2_pub->is_static = is_static;
+                    t2_pub->is_stateful = stateful;
+                    t2_pub->ctx_per_seq = m_params.ctx_per_seq;
+                    g_decode_singleton = t2_pub;
+                    if (std::getenv("GGML_OPENVINO_DEBUG_VIEW") != nullptr) {
+                        fprintf(stderr, "ggml-openvino: [T2] decode-singleton POPULATED (decode pass)\n");
+                        fflush(stderr);
+                    }
+                }
+            }
             conversion_end_time = level_conversion_end_time;
             compile_end_time = level_compile_end_time;
             ggml_decoder = decoder_level;
 
-            std::vector<std::string> ov_input_names_level_local;
-            std::vector<std::string> ov_output_names_level_local;
-            for (const auto & ov_param : model_level->get_parameters()) {
-                ov_input_names_level_local.push_back(ov_param->get_friendly_name());
-            }
-            for (const auto & ov_output : model_level->get_results()) {
-                ov_output_names_level_local.push_back(ov_output->get_friendly_name());
-            }
             ov_input_names_local = ov_input_names_level_local;
             ov_output_names_local = ov_output_names_level_local;
 
