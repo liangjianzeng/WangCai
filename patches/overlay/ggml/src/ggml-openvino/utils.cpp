@@ -2374,7 +2374,15 @@ enum ggml_status ov_graph_compute_static(ggml_cgraph * cgraph, const std::shared
                 fprintf(stderr, "ggml-openvino: stage compile-start tag=%s\n", tag);
                 fflush(stderr);
             }
-            compiled_model = core.compile_model(model, device, cache_fp != 0 ? cm_compile_config : compile_config);
+            // GPU: compile against the remote context when present so the network engine
+            // matches the USM tensor engine (mirrors the dynamic path); avoids engines mismatch.
+            auto remote_ctx = ggml_openvino_get_remote_context();
+            ov::AnyMap static_compile_config = cache_fp != 0 ? cm_compile_config : compile_config;
+            if (remote_ctx.has_value()) {
+                compiled_model = core.compile_model(model, remote_ctx.value(), static_compile_config);
+            } else {
+                compiled_model = core.compile_model(model, device, static_compile_config);
+            }
             if (stage_dbg) {
                 fprintf(stderr, "ggml-openvino: stage compile-done tag=%s\n", tag);
                 fflush(stderr);
