@@ -115,12 +115,12 @@ D 盘余 118.5 GB（已用 533.4）；ov_cache_npuw 81 GiB/233 blobs（OPTIMIZE_
 2. **缓存目录膨胀**：ov_cache_h5b_clean 达 **514 blobs / 156 GB**（D 盘余 118.5 GB）；被 denied 的 blob 文件仍存在且被锁。
 3. **npu42 时代 dump「两变体」之谜解开**：变体 A（13210 层、10 纯常量 sink）＝npu43 修复**前**构建；变体 B（13180 层、0 sink、Multiply +10）＝修复后（Vcur `ggml_scale` 以 10 个 Multiply 替换常量链）。变体来自**构建纪元**，与 chunk 无关——此前差点误判为 chunk 差异。
 4. **npu60 诊断运行**（lead 启动，配方＝npu57/58 环境 + `GGML_OPENVINO_DUMP_IR=1`，10:43–10:53）：**确定性复现**——chunk1/2 过（13t@146.75s、累计 19t@404.23s），chunk3 decode translate✓→compile✓（L55844-55846）→blob 装载 `Graph is unavailable`（L55850）→Compute error ret=-3。DUMP_IR 非 Heisenbug。**注意：后台作业输出 EXIT=0 但日志判失败——仓内纪律「exit=0≠行为正常，判读以日志为准」再次成立。**
-5. **深度 IR 比对**（新工具 `C:\Users\jianz\ir_deep_diff.py`，逐层 type+shape 忽略名称）：三 chunk decode IR 结构全同 → **chunk3 IR 内容缺陷假设死亡**。
+5. **深度 IR 比对**（新工具 `C:\Users\jianz\ir_deep_diff.py`，逐层 type+shape 忽略名称）：**全部 4 个调用**的 decode IR 结构全同（初比前 3 个 dump；11:20 复核补比失败调用的 dump `665619574`——0 结构差异，624B 尺寸差纯为节点名长度）→ **chunk 特有 IR 内容缺陷假设死亡**。
 6. **架构冗余发现**：引擎对**结构相同**的 decode 图按 prefill chunk 逐个重编译+重载（每运行 3 次）——这是 CHUNK_REAL 模式的附带行为而非必需。结构修复方向：**decode 图每进程只编译/装载一次、跨 chunk 复用 infer request**，第 3 次装载自然消失。
 
 ### 8.3 根因假设（精化版）
 
-**第 N 次使用生命周期冲突**：单运行内第 3 个 decode 图编译+装载失败，与配置（npu56-59 五杠杆）、缓存新鲜度（npu55）、IR 转储（npu60）全部无关；驱动持有在用 blob 句柄（denied-remove 实证）。候选机制：① per-process 编译图/句柄槽位上限；② 缓存驱逐/重写入与驱动锁定文件冲突。chunk3 的「特殊」在**使用次序**，不在内容。
+**第 N 次使用生命周期冲突**：单运行内**第 4 个** decode 图编译+装载失败（修正：每运行共 4 个调用——开场 2-token 调用＋prompt 块 13/6/4；#1–#3 成功，#4（最后 prompt 块 4t）失败；npu57/59 同构），与配置（npu56-59 五杠杆）、缓存新鲜度（npu55）、IR 转储（npu60）、IR 内容（4 调用全深比 0 差异）全部无关；驱动持有在用 blob 句柄（denied-remove 实证）。候选机制：① per-process 编译图/句柄槽位上限（阈值=4）；② 缓存驱逐/重写入与驱动锁定文件冲突。「chunk3」的特殊在**使用次序（第 4 装载）**，不在内容。
 
 ### 8.4 下一步（修订优先级，替代主会话方案 A-D）
 
@@ -129,3 +129,9 @@ D 盘余 118.5 GB（已用 533.4）；ov_cache_npuw 81 GiB/233 blobs（OPTIMIZE_
 - **P0-c 固化提交（R1）**：overlay 13 文件 + cont/cpy/gated_delta_net/reshape 四新 op + manifest + qwen4exp + tools + CSV 入库，重算 overlay digest 新锚。**在更多运行弄脏工作区之前做。**
 - **P1**：缓存清理口径（156 GB + ov_cache_npuw 81 GB；被锁 blob 或需 `pnputil /restart-device` 或重启释放——CHANGELOG 有先例）；台账/证据档回填（CONT 根因链、NPUW 根因链、vector-too-long 残留登记、npu60 追认）。
 - **明确不建议**：按原口径跑方案 A（fresh dir 复跑）——期望值已被 npu55/npu60 双数据钉死为「复现」。
+
+### 8.5 第二轮复核修正与 npu61 差速实验（11:25）
+
+- **调用结构修正**（完整 stage 序列复核）：每运行实为 **4 个调用**——t=0.06 一个 **2-token 调用**（sched_reserve 后即刻，不计入 prompt 进度：2+13+6+4=25≠23；来源未明，疑状态初始化/探针；fork 侧切分逻辑未定位，线索 `llama-cparams.h:43 fused_gdn_ch` 分块 GDN），随后 prompt 块 13/6/4。每调用 = prefill 图 + decode 图编译/装载/推理。**decode 装载每运行共 4 次，#1–#3 成功，#4（最后 prompt 块 4t）失败**——此前「第 3 个 decode 装载」表述修正为「第 4 个」。npu57/59 CHUNK_REAL 复核同 2/13/6/4 结构（跨配置一致）。
+- **失败调用 IR 复核**：失败调用 dump（`665619574.xml`，6754113B）补比成功调用 B/C（6753489B）：**0 结构差异**——624B 尺寸差纯为节点名长度。IR 内容假设在全部 4 个调用上死亡。
+- **npu61 已启动**（单变量 `-ub 6`，其余与 npu60 配方全同，DUMP_IR 保留）：若调度器按 ubatch 切分，23t → 6/6/6/5 = 5 装载；**预测：若计数制成立，#4 装载失败且该块为 6t——与成功的装载 #3（调用 C，6t）同尺寸，消除块大小混淆**。若切分不变（13/6/4），则 ubatch 非控制点（npu57 结论扩展），下一步转 fork 内部切分逻辑。判定待落。
