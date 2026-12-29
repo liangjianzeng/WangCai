@@ -27,6 +27,22 @@ if (OpenCL_FOUND)
     target_link_libraries(ggml-openvino PRIVATE OpenCL::OpenCL)
 endif()
 
+# Real GPU path via vendored OpenCL: Khronos CL headers + C++ bindings under
+# include/CL, plus a generated OpenCL import lib under lib. When found, the GPU
+# remote-context path builds for real; otherwise it stays stubbed.
+set(GGML_OV_OPENCL_DEP_DIR "" CACHE PATH "Vendored OpenCL dep root (include/CL + lib/OpenCL.lib); empty = repo-relative default")
+if (GGML_OV_OPENCL_DEP_DIR STREQUAL "")
+    set(GGML_OV_OPENCL_DEP_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../../../ov/opencl")
+endif()
+if (EXISTS "${GGML_OV_OPENCL_DEP_DIR}/include/CL/opencl.hpp" AND EXISTS "${GGML_OV_OPENCL_DEP_DIR}/lib/OpenCL.lib")
+    target_include_directories(ggml-openvino PRIVATE "${GGML_OV_OPENCL_DEP_DIR}/include")
+    target_link_libraries(ggml-openvino PRIVATE "${GGML_OV_OPENCL_DEP_DIR}/lib/OpenCL.lib")
+    target_compile_definitions(ggml-openvino PRIVATE GGML_OV_REAL_GPU_PATH OV_GPU_USE_OPENCL_HPP)
+    message(STATUS "ggml-openvino: real GPU path enabled (vendored OpenCL: ${GGML_OV_OPENCL_DEP_DIR})")
+else()
+    message(STATUS "ggml-openvino: GPU path stubbed (no vendored OpenCL at ${GGML_OV_OPENCL_DEP_DIR})")
+endif()
+
 # the OpenVINO RTTI macros take one argument and leave __VA_ARGS__ empty, which -Wpedantic reports
 if (CMAKE_CXX_COMPILER_ID MATCHES "Clang" OR CMAKE_CXX_COMPILER_ID STREQUAL "IntelLLVM")
     target_compile_options(ggml-openvino PRIVATE -Wno-gnu-zero-variadic-macro-arguments)

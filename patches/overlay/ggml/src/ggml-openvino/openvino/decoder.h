@@ -127,6 +127,9 @@ public:
     // True for the prompt-processing (chunked) graph, false for the one-token decode graph.
     virtual bool is_prefill() const { return false; }
 
+    // Static graph token count (prefill chunk size or 1 for decode).
+    virtual int get_static_n_tokens() const { return 1; }
+
     virtual bool is_splited_model() const = 0;
 
     // P14e (GGML_OPENVINO_KV_HOST_WRITE): true when this decoder's graph wants (full-attention)

@@ -162,6 +162,8 @@ public:
 
     bool is_prefill() const { return m_decoder->is_prefill(); }
 
+    int get_static_n_tokens() const { return m_decoder->get_static_n_tokens(); }
+
     bool is_stateful() const { return m_decoder->is_stateful(); }
 
     bool kv_host_write_allowed() const { return m_decoder->kv_host_write_allowed(); }

@@ -1,7 +1,9 @@
 // NPU-only build shim for the llama.cpp OpenVINO backend.
 //
-// Replaces <CL/cl.h> and <openvino/runtime/intel_gpu/ocl/ocl.hpp>, which pull in the
-// Khronos `CL/cl2.hpp` C++ bindings that are not available in this environment.
+// With GGML_OV_REAL_GPU_PATH defined (vendored OpenCL headers + import lib present),
+// this includes the real <CL/cl.h> and <openvino/runtime/intel_gpu/ocl/ocl.hpp>.
+// Otherwise it stubs them: those headers pull in the Khronos CL C++ bindings that
+// are not available in a plain NPU-only build environment.
 //
 // Every symbol below belongs to the *GPU* remote-context / USM zero-copy path
 // (`has_prefix(device_name, "GPU")`, `GGML_ASSERT(ggml_openvino_is_gpu())`).
@@ -23,6 +25,12 @@
 #include <openvino/runtime/core.hpp>
 #include <openvino/runtime/remote_context.hpp>
 #include <openvino/runtime/tensor.hpp>
+
+#ifdef GGML_OV_REAL_GPU_PATH
+// Real GPU path: vendored Khronos CL C++ bindings + OV GPU plugin headers.
+#include <CL/cl.h>
+#include <openvino/runtime/intel_gpu/ocl/ocl.hpp>
+#else  // GGML_OV_REAL_GPU_PATH
 
 // ---------------------------------------------------------------------------
 // Minimal Khronos OpenCL C declarations (GPU path only, never linked against OpenCL)
@@ -149,3 +157,5 @@ inline USMTensor ClContext::create_usm_device_tensor(const ov::element::Type & /
 }  // namespace ocl
 }  // namespace intel_gpu
 }  // namespace ov
+
+#endif  // GGML_OV_REAL_GPU_PATH
