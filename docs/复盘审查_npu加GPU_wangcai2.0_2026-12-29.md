@@ -90,3 +90,42 @@ D 盘余 118.5 GB（已用 533.4）；ov_cache_npuw 81 GiB/233 blobs（OPTIMIZE_
 - **C（静态审计第 3 chunk decode IR）优先级应最高**——配置杠杆已证伪 9 连（fresh cache ×2、FOLD、ubatch、DQ、FUNCALL_ASYNC、WEIGHTS_BANK_ALLOC、FUNCALL_FOR_ALL、无缓存冷编译），失败确定性按 chunk 复现、与配置无关的概率在上升，根因越来越像 IR/图侧结构问题（与 npu42「纯常量 Result sink」同族的候选：第 3 chunk 尾部 4 token 的 decode IR 特有问题）。可复用 `tools/audit_ov_ir_zero_input.py` 思路对 chunk3 decode IR 做专项审计。
 
 **状态未变项**：git HEAD 仍 ef64c74（无新提交，待处理条目 28）——R1 固化缺口继续敞开；台账仍止于 12-28 19:25；10:31–10:32 为换局空窗（无 llama 进程在跑，主会话在消化 npu59）。
+
+## 八、主会话复盘复核 + npu60 取证（11:00 定稿）
+
+主会话（WorkBuddy）提交了「npu43–npu59 全面复盘评审」并请示「按方案 A 继续还是先执行其他方案」。本节为逐条复核裁定与本轮新增取证。
+
+### 8.1 对主会话复盘的复核裁定
+
+| 其论断 | 裁定 | 依据 |
+|---|---|---|
+| 一、突破表（npu43 Vcur 修复 / npu50 prefill 首真跑 / npu51-52 尾段修复 / npu53 全 chunk 编译干净） | ✅ 准确 | 与 CSV、日志、overlay 源码逐一吻合 |
+| 三、「已证伪杠杆」表 8 项 | ⚠️ 家族混用 | 其中 npu41（fresh cache）、npu45（FOLD）、npu46（FUNCALL_ASYNC）、npu48（WEIGHTS_BANK）、npu49（冷编译）实际测的是 **vector-too-long 家族（npu44-49）或 NPUW 编译家族（npu41/45）**，不是当前 blob-load 阻塞。真正对 blob-load 测过的杠杆只有 5 个：npu55 fresh dir、npu56 FOLD、npu57 ubatch、npu58 DQ、npu59 FUNCALL_FOR_ALL。「配置面已烧完」的结论仍成立，但计数与归属须更正 |
+| （遗漏）vector-too-long 家族归宿 | ❌ 漏登记 | 六轮证伪后靠图改动「未复现」而非根因钉死，应从 npu50 起从叙事中消失——应登记为条件性残留风险（有复发面） |
+| 四.2「文件锁证据」 | ⚠️ 方向对、机制需精化 | denied-remove 发生在 **chunk3 decode compile-start 期间**（npu59 L41734），非退出清理；被锁 blob 是驱动持有的**本次运行**先前使用的 blob |
+| 四.4「资源不足」 | ❌ 不成立 | npu45 实测 unaccounted 4975/10361 MiB；npu59/60 失败时点 NPU 余 7053/8480 MiB——**内存容量不是瓶颈**；若属资源问题则是 per-graph/句柄槽位或状态机 |
+| 四.1/3 隐含「第 3 chunk IR 特殊性」 | ❌ 本轮证伪 | 离线深比：chunk1/2/3 decode IR **13180 层 (op type+port shape) 0 处结构差异**，仅节点名不同（10980 处 name-only diff）。不存在 chunk3 特有的 IR 内容 |
+| 六、代码清单已同步 overlay | ✅ 属实（抽查） | 6 文件 overlay↔deployed SHA256 全一致；构建时效健康（ggml-openvino.dll 9:40 晚于全部源码改动）。「12 文件哈希校验」未逐一复核 |
+| （遗漏）R1 固化缺口 | ❌ 只字未提 | 「同步到 overlay」≠提交 git：HEAD 仍 ef64c74，28 个待处理条目。整夜修复链仍在裸奔 |
+| 五、方案 A（全新缓存目录复跑）前提 | ❌ 前提不成立 | npu55 已测 fresh dir（同败）；npu60 复用目录仍复现；锁在**运行内**产生（驱动持有本次 blob），进程启动时的新目录防不住。A 的期望值 ≈ 复现 npu55 |
+
+### 8.2 本轮新增取证（10:32–11:00，lead 独立执行）
+
+1. **npu59 denied-remove 定位**：发生在 chunk3 decode `compile-start` 期间（L41734），与 npu57 同位置的 `Graph is unavailable`（L41735）是**同一缓存文件级冲突的两种表现**（表现差异来自 FUNCALL_FOR_ALL 改变了编译路径的缓存操作）。
+2. **缓存目录膨胀**：ov_cache_h5b_clean 达 **514 blobs / 156 GB**（D 盘余 118.5 GB）；被 denied 的 blob 文件仍存在且被锁。
+3. **npu42 时代 dump「两变体」之谜解开**：变体 A（13210 层、10 纯常量 sink）＝npu43 修复**前**构建；变体 B（13180 层、0 sink、Multiply +10）＝修复后（Vcur `ggml_scale` 以 10 个 Multiply 替换常量链）。变体来自**构建纪元**，与 chunk 无关——此前差点误判为 chunk 差异。
+4. **npu60 诊断运行**（lead 启动，配方＝npu57/58 环境 + `GGML_OPENVINO_DUMP_IR=1`，10:43–10:53）：**确定性复现**——chunk1/2 过（13t@146.75s、累计 19t@404.23s），chunk3 decode translate✓→compile✓（L55844-55846）→blob 装载 `Graph is unavailable`（L55850）→Compute error ret=-3。DUMP_IR 非 Heisenbug。**注意：后台作业输出 EXIT=0 但日志判失败——仓内纪律「exit=0≠行为正常，判读以日志为准」再次成立。**
+5. **深度 IR 比对**（新工具 `C:\Users\jianz\ir_deep_diff.py`，逐层 type+shape 忽略名称）：三 chunk decode IR 结构全同 → **chunk3 IR 内容缺陷假设死亡**。
+6. **架构冗余发现**：引擎对**结构相同**的 decode 图按 prefill chunk 逐个重编译+重载（每运行 3 次）——这是 CHUNK_REAL 模式的附带行为而非必需。结构修复方向：**decode 图每进程只编译/装载一次、跨 chunk 复用 infer request**，第 3 次装载自然消失。
+
+### 8.3 根因假设（精化版）
+
+**第 N 次使用生命周期冲突**：单运行内第 3 个 decode 图编译+装载失败，与配置（npu56-59 五杠杆）、缓存新鲜度（npu55）、IR 转储（npu60）全部无关；驱动持有在用 blob 句柄（denied-remove 实证）。候选机制：① per-process 编译图/句柄槽位上限；② 缓存驱逐/重写入与驱动锁定文件冲突。chunk3 的「特殊」在**使用次序**，不在内容。
+
+### 8.4 下一步（修订优先级，替代主会话方案 A-D）
+
+- **P0-a 确认「第 N 次使用」假设**（一发定案）：跑一个只产生 2 chunk 的 prompt——若 2 chunk 后 decode/生成可用，假设成立且指向修复方向。前置：弄清 13/6/4 切分的控制变量（-b 128 为何把 23 token 切三段）。
+- **P0-b 结构修复**：decode 图跨 chunk 复用（IR 相同性已证冗余）——这是与「第 N 次使用」机制对齐的修复，而非继续烧配置。
+- **P0-c 固化提交（R1）**：overlay 13 文件 + cont/cpy/gated_delta_net/reshape 四新 op + manifest + qwen4exp + tools + CSV 入库，重算 overlay digest 新锚。**在更多运行弄脏工作区之前做。**
+- **P1**：缓存清理口径（156 GB + ov_cache_npuw 81 GB；被锁 blob 或需 `pnputil /restart-device` 或重启释放——CHANGELOG 有先例）；台账/证据档回填（CONT 根因链、NPUW 根因链、vector-too-long 残留登记、npu60 追认）。
+- **明确不建议**：按原口径跑方案 A（fresh dir 复跑）——期望值已被 npu55/npu60 双数据钉死为「复现」。
