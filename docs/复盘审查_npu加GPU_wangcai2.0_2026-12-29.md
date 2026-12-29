@@ -145,3 +145,27 @@ D 盘余 118.5 GB（已用 533.4）；ov_cache_npuw 81 GiB/233 blobs（OPTIMIZE_
 - **npu56 FOLD 重解读**：其 unordered_map 发生在第 4 个 decode compile-done 之后（装载阶段），与非 FOLD 轮同失败点（第 4 个 decode）仅子阶段不同——「FOLD 触发老签名」修正为「FOLD 改变失败子阶段而非失败点」。
 - **不变量（当前最佳假设）**：单进程内对结构全同的 decode 图反复全新编译（每调用 10980 处 name-only 差异），失败恒在 ≥2 次先前 decode 编译之后的 decode 图阶段；子阶段随切分模式/配置而变。
 - **T2（主修复方向，强化）**：①decode 图每进程编译一次＋跨调用复用（对齐 prefill bind-reuse）；②逐调用 decode IR 名字规范化（稳定缓存键，跨调用缓存命中）。前置调查：读 bind-reuse 判定逻辑，弄清 decode 为何不走复用路径。
+
+### 8.7 T2 前置调查定谳：decode 编译冗余机制＋修复设计（轮 3，代码取证）
+
+**调用机制（代码定谳，deployed 源码）**：
+- `graph_key(cgraph)` = (n_nodes=3379, n_leaves, first/last 节点名)（utils.h:25；FULL_GRAPH_KEY 默认关）。`decoder_cache` 按键命中；**miss 即 `clear_caches_locked()` 清空全部 infer request**（utils.cpp:2046）。
+- prefill pass（miss）：从**同一 cgraph** 转换/编译 prefill+decode 两个模型（utils.cpp:2389+），decode 半图发布在 prefill 键下（`entry->ptr` + `infer_request_cache[key]`）；**decode 半图显式不走磁盘缓存**（`fp_decode=0`，注释：weights bank 重复 UID assert，"Decode graphs stay on the compile path"）。
+- `shared_cache`（编译模型对缓存）键 = `compiled_graph_key(cgraph, decoder, device, prefill_chunk_size)`——全结构指纹：**张量名 + ne 形状 + nb + op_params + data 指针 + chunk_size**（utils.cpp:320）。不同 chunk size 必 miss；而 decode OV 图实际与 chunk_size 无关（is_prefill=false ⇒ len=1，ggml-decoder.cpp:1206）⇒ **键对 decode 图过敏感，跨 chunk 永不共享**。
+- decode pass（prefill=0，`else if (compile_decode)` 分支，utils.cpp:2573+）：**恒全新编译 decode 模型，从不查阅对缓存的 decode 半图**（注释自认："the shared pair cache holds two-phase entries only"）——交接断裂。
+
+**实证结论**：
+- npu60/57（ubatch128）：**decode pass 数为零**（`prefill=0` 复核=0 处）——4 个 decode 编译全是 prefill pass 内 decode 半图（chunk 尺寸 2/13/6/4 互异 ⇒ 键互异 ⇒ 各自全新编译）；每调用仅一条 infer-start/done（prefill 推理），**decode 半图编译后从未被推理——纯冗余**。第 4 个 decode 半图装载失败。
+- npu61（ub 6）：A(2t)/B(6t) decode 半图各全新编译；C（6t，复用命中）后出现 decode pass（`graph() enter: n_tokens=1`，L36674）⇒ 全新编译 ⇒ compile-start `unordered_map` 失败。**decode pass 不复用 B 的 decode 半图（结构全同，IR 深比 0 差异）——交接断裂实证**。
+- 不变量强化：**单进程内第 3/4 个全新 decode 图编译失败**（子阶段随模式变）；冗余编译是失败的充分条件，复用是回避的充分条件（C 的 prefill 半图复用成功且快）。
+
+**T2 设计（decode 模型进程级单例＋交接修复）**：
+1. **进程级 decode CompiledModel 单例**（含 input/output 名字表）：首个 decode 编译（prefill pass decode 半图或 decode pass）填充；后续 decode 需求直接 `create_infer_request()`（shared_cache 命中路径已用此模式，utils.cpp:2405+，创建 request 廉价、不重编译）。
+2. **decode pass 交接修复**：`else if (compile_decode)` 分支 decode_level==0 时优先复用单例，跳过全新编译。
+3. **（可选加速）prefill pass decode 半图懒编译**：仅在实际存在 decode 需求时编译——prefill pass 减负（decode 编译是每调用 3-13s 的大头）。
+4. **键问题不阻塞**：单例无需 graph_key（每进程 decode 图形状唯一：1-token + 固定 ctx；IR 深比证跨调用结构不变）。
+5. **weights bank 兼容**：单例＝每进程一个 decode 模型，与 GenAI 流程同口径（"imports one model per process"），不触发二次导入。
+
+**验证计划（npu62/63）**：npu60 配方（ubatch128）与 npu61 配方（-ub 6）各一发；预期 decode 编译 ≤1 次/运行、#3/#4 位置不再失败、prompt 完成、decode 出 token；数值抽查（HC=a 恒等退化路径对 CPU 参照对拍）。
+
+**开放问题（不阻塞 T2）**：①开场 2t 调用来源（t=0.06 固定启动路径，非 ubatch 驱动，npu60/61 同现）；②npu61 decode pass 为何仅在 C（复用命中）后出现而 A/B 后没有；③decode pass 与 prefill pass graph_key 失配的确切字段（n_leaves 或 last_node_name，需插桩）。
