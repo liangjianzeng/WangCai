@@ -494,6 +494,13 @@ public:
                tensor->type == GGML_TYPE_F32 && op != nullptr && op->op == GGML_OP_RMS_NORM;
     }
 
+    // model.input_embed: token-embedding boundary input (the GET_ROWS lookup over tok_embd stays
+    // on the ggml side). Its consumer is a RESHAPE, not the RMS norm is_raw_embd keys on.
+    static bool is_model_input_embed(const ggml_tensor * tensor) {
+        return tensor != nullptr && tensor->name != nullptr &&
+               std::strcmp(tensor->name, "model.input_embed") == 0;
+    }
+
     static bool is_inp_mask(const ggml_tensor * tensor, const ggml_tensor * op) {
         if (tensor == nullptr || op == nullptr) {
             return false;

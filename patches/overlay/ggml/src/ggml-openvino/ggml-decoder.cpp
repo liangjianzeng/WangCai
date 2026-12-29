@@ -1338,6 +1338,13 @@ ov::PartialShape GgmlOvDecoder::get_graph_input_shape(const ggml_tensor * op,
         // index list has a static length; on CPU/GPU it may change across compiles (defrag).
         input_shape = m_is_static ? ov::PartialShape{get_shape(input)} : ov::PartialShape{1, 1, 1, -1};
 
+    } else if (is_model_input_embed(input)) {
+        // Layout [n_embd, n_tokens, 1, 1]. The decode decoder captures the prefill chunk's
+        // n_tokens on ne[1]; normalize the token axis to get_static_n_tokens() for static graphs.
+        input_shape = m_is_static ? ov::PartialShape{1, 1, get_static_n_tokens(),
+                                                     static_cast<int64_t>(input->ne[0])}
+                                  : ov::PartialShape{get_shape(input)};
+
     } else {
         input_shape = ov::PartialShape{get_shape(input)};
     }
