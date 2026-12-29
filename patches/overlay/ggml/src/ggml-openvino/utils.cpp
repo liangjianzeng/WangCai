@@ -2060,6 +2060,10 @@ enum ggml_status ov_graph_compute_static(ggml_cgraph * cgraph, const std::shared
         prefill_chunk_size = get_inp_pos_n_tokens(cgraph, inp_pos);
     }
     graph_key key(cgraph);
+    // [H5C-R4] Chunk-scope the decoder cache entry: every prefill chunk of the trunk graph has
+    // the same n_nodes/first/last names, so without the chunk the key collided across chunk
+    // sizes and only one chunk's decoder could be cached (alternating chunks thrashed).
+    key.chunk = prefill_chunk_size;
     static const bool cache_enabled = !ggml_openvino_getenv_int("GGML_OPENVINO_DISABLE_CACHE");
     bool cache_hit = false;
 
@@ -2080,7 +2084,13 @@ enum ggml_status ov_graph_compute_static(ggml_cgraph * cgraph, const std::shared
         if (cache_hit) {
             entry = it->second;
         } else {
-            r_ctx->clear_caches_locked();
+            // [H5C-R4] Bound the table instead of clearing it on every miss: clearing evicted
+            // the other chunk entries, so a prompt that alternates chunk sizes (2/20/4) or a
+            // repeated verify bucket could never stay warm. Chunk sizes are few (<= 4 here),
+            // so a small cap keeps the old memory bound without the thrash.
+            if (r_ctx->decoder_cache.size() >= 8) {
+                r_ctx->clear_caches_locked();
+            }
             auto mutex = std::make_shared<std::mutex>();
             entry = std::make_shared<decoder_runtime_ctx>(mutex);
             r_ctx->decoder_cache[key] = entry;

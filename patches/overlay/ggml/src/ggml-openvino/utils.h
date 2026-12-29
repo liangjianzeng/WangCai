@@ -29,6 +29,12 @@ struct graph_key {
     std::string last_node_name;
     // Each entry: "<node_idx>:<src_idx>:<op_type>"
     std::vector<std::string> input_srcs;
+    // [H5C-R4] Static-path prefill chunk the entry was built for. Every prefill chunk of the
+    // trunk graph has the same node count and end names, so without this the cache key
+    // collided across chunk sizes: the entry could only ever hold ONE chunk's decoder, and
+    // alternating chunks (2/20/4 in one prompt) rebuilt the decoder (~158 ms host) and a new
+    // NPU infer request on every pass. 0 = not chunk-scoped (dynamic path / legacy callers).
+    int chunk = 0;
 
     graph_key(const ggml_cgraph * cgraph, bool include_inputs = false) : n_nodes(cgraph->n_nodes), n_leaves(cgraph->n_leafs) {
         if (n_nodes > 0) {
@@ -64,7 +70,8 @@ struct graph_key {
     bool operator==(const graph_key & other) const {
         return n_nodes == other.n_nodes && n_leaves == other.n_leaves &&
                first_node_name == other.first_node_name &&
-               last_node_name == other.last_node_name && input_srcs == other.input_srcs;
+               last_node_name == other.last_node_name && input_srcs == other.input_srcs &&
+               chunk == other.chunk;
     }
 };
 
@@ -79,6 +86,7 @@ struct graph_key_hash {
         for (const auto & s : key.input_srcs) {
             hash ^= std::hash<std::string>{}(s) + 0x9e3779b9 + (hash << 6) + (hash >> 2);
         }
+        hash ^= std::hash<int>{}(key.chunk) + 0x9e3779b9 + (hash << 6) + (hash >> 2);
         return hash;
     }
 };
