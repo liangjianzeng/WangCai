@@ -158,6 +158,14 @@ public:
     // Naive graph decoder
     GgmlOvDecoder(ggml_cgraph * cgraph, std::map<std::string, std::shared_ptr<ov::Node>> & model_weights);
 
+    // [H5B-FIX] Copy constructor (implicitly declared since the class has no user-declared
+    // destructor/copy-assign). visit_subgraph() materializes one decoder copy per node via
+    // std::make_shared<GgmlOvDecoder>(*this) -- the default member-wise copy is correct here
+    // (every member is either a value type or a shared_ptr; m_model_weights is intentionally
+    // shared so the copy sees the same ov::Node weight table). Declared explicitly so the
+    // per-node copy is intentional and documented.
+    GgmlOvDecoder(const GgmlOvDecoder & other) = default;
+
     virtual ov::Any get_attribute(const std::string & name) const override {
         return nullptr;
         GGML_UNUSED(name);
@@ -371,7 +379,7 @@ public:
 
     virtual bool is_prefill() const override { return m_is_prefill; }
 
-    int get_static_n_tokens() const { return m_is_prefill ? m_prefill_chunk_size : 1; }
+    virtual int get_static_n_tokens() const override { return m_is_prefill ? m_prefill_chunk_size : 1; }
 
     virtual bool is_splited_model() const override { return m_model_is_splitted; }
 

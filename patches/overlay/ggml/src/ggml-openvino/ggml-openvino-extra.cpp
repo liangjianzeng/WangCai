@@ -159,6 +159,12 @@ void ggml_openvino_device_config::init() {
         "GGML_OPENVINO_DUMP_BIN",
         // Integer values (use ggml_openvino_getenv_int)
         "GGML_OPENVINO_PREFILL_CHUNK_SIZE",
+        // [H5B] 1 = compile prefill at the REAL chunk token count instead of the default
+        // chunk size (see ov_graph_compute_static in utils.cpp). The trunk-only verify
+        // graph's new op chains break dynamic-dim tracking for a subset of nodes, making
+        // the chunk-padding replacement inconsistent; compiling at the real size keeps
+        // tracked and untracked token dims in agreement. Decode passes are untouched.
+        "GGML_OPENVINO_CHUNK_REAL",
         // 1 = build the attention mask from token positions instead of using llama.cpp's padded
         // mask (see get_ov_input_tensor_static_prefill).
         "GGML_OPENVINO_MASK_MODE",
@@ -212,6 +218,10 @@ void ggml_openvino_device_config::init() {
         "GGML_OPENVINO_LOG_UNSUPPORTED_OPS",
         "GGML_OPENVINO_LOG_SWA_LAYERS",
         "GGML_OPENVINO_NATIVE_SOFTPLUS",
+        // [H5B] 1 = translate GGML_OP_GATED_DELTA_NET with the reference elementary-op
+        // decomposition instead of the fused ov::op::internal::GatedDeltaNet extension op,
+        // whose compiled blob fails driver graph-init on drv 4.297 (see gated_delta_net.cpp).
+        "GGML_OPENVINO_GDN_REF",
         "GGML_OPENVINO_DISABLE_REMOTE_OUTPUTS",
         "GGML_OPENVINO_REQUANT_KQUANT",
         // 1 = requantize token_embd/output (the tied lm_head) to grouped u4 on the NPU too,

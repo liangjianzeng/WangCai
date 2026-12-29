@@ -64,6 +64,9 @@ CLAUDE.md
 .workbuddy/
 .qoder/
 
+# Miora 画布文件（agent 白板/快照工作文件，二进制——同上一类，不入公共仓）
+*.miora
+
 # Local scratch
 *.orig
 *.rej

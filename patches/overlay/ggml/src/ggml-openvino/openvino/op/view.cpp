@@ -28,10 +28,14 @@ OutputVector translate_view(const NodeContext & context) {
         fprintf(stderr, "ggml-openvino: %s\n", o.str().c_str());
     }
 
-    if (context.get_op_case() == 1) {
-        // Static-mode identity pass-through for VIEWs over a GATED_DELTA_NET combined output or
-        // the conv_input CONCAT; the consuming op (CPY/RMS_NORM) does its own runtime-correct
-        // slicing on the full tensor (see ggml-decoder.cpp compute_op_case, GGML_OP_VIEW).
+    if (context.get_op_case() == 1 && !context.is_static()) {
+        // Non-static identity pass-through for VIEWs over a GATED_DELTA_NET combined output;
+        // the consuming op (CPY/RMS_NORM) does its own runtime-correct slicing on the full
+        // tensor (see ggml-decoder.cpp compute_op_case, GGML_OP_VIEW).
+        // [H5B-FIX] Guarded with !is_static(): on the static path, op_case=1 is only set for
+        // GDN-source VIEWs whose consumers (translate_session.cpp op_case==2 branch) read the
+        // full tensor. CONCAT-source VIEWs now fall through to op_case=0 so that
+        // process_view_input_new can materialize the correct single-dim slice for CONT/CPY.
         return {context.get_input(0)};
     }
 
@@ -246,18 +250,20 @@ OutputVector translate_view(const NodeContext & context) {
     std::vector<int64_t> ov_dim_shape(src_ov_shape.begin(), src_ov_shape.end());
     {
         const auto in_ps = input.get_partial_shape();
-        if (in_ps.rank().is_static() && (size_t) in_ps.rank().get_length() < ndims) {
+        if (in_ps.rank().is_static() && (size_t) in_ps.rank().get_length() <= ndims) {
             axis_shift = (int) ndims - (int) in_ps.rank().get_length();
-            bool lead_one = true;
-            for (int a = 0; a < axis_shift; ++a) {
-                lead_one = lead_one && src_ov_shape[a] == 1 && dst_ov_shape[a] == 1;
-            }
-            if (!lead_one) {
-                return {input};
-            }
-            if (slice_dim < axis_shift) {
-                // slicing a squeezed size-1 axis: the view does not change the tensor
-                return {input};
+            if (axis_shift > 0) {
+                bool lead_one = true;
+                for (int a = 0; a < axis_shift; ++a) {
+                    lead_one = lead_one && src_ov_shape[a] == 1 && dst_ov_shape[a] == 1;
+                }
+                if (!lead_one) {
+                    return {input};
+                }
+                if (slice_dim < axis_shift) {
+                    // slicing a squeezed size-1 axis: the view does not change the tensor
+                    return {input};
+                }
             }
             ov_dim_shape.clear();
             for (size_t i = 0; i < in_ps.size(); ++i) {
@@ -285,7 +291,34 @@ OutputVector translate_view(const NodeContext & context) {
     if (ov_stride_for_dim > 0 && elem_size > 0) {
         begin_val = static_cast<int64_t>((view_offset / elem_size) / ov_stride_for_dim);
     }
+    // [H5B-FIX] Re-derive begin_val against the ACTUAL OV extent when the ggml metadata width
+    // disagrees with the compiled OV graph. view_offs is a byte offset baked into the captured
+    // cgraph (qwen4exp build_conv_state_at: s_idx = ne[0] - state_cols - slot, offset = s_idx *
+    // elem_size). The static OV graph carries a different runtime width on this axis (decode:
+    // state_cols=3 + n_tokens=1 = 4, not the captured 5), so the metadata-derived begin_val
+    // (2) walks past the real extent and the slice [2,5) clamps to [2,4) = 2 elements instead
+    // of the 3 the dst expects. The view keeps a FIXED distance from the source END (the last
+    // state_cols columns), so preserve that distance: begin = dim_size - (meta_width - begin_old).
+    // prefill: 5 - (5 - 2) = 2 (unchanged); decode: 4 - (5 - 2) = 1 (corrects the misalignment).
+    const int64_t meta_width = static_cast<int64_t>(src_ov_shape[slice_dim]);
+    if (dim_size != meta_width && begin_val >= 0 && begin_val <= meta_width) {
+        const int64_t dist_from_end = meta_width - begin_val;
+        if (dist_from_end >= 0 && dist_from_end <= dim_size) {
+            begin_val = dim_size - dist_from_end;
+        }
+    }
     int64_t end_val = begin_val + static_cast<int64_t>(dst_ov_shape[slice_dim + axis_shift]);
+    if (end_val > dim_size) {
+        end_val = dim_size;
+    }
+
+    if (view_dbg && dim_size != meta_width) {
+        std::ostringstream o;
+        o << "translate_view dim_size-corrected node=" << context.get_name() << " dim=" << slice_dim
+          << " meta=" << meta_width << " ov=" << dim_size << " begin=" << begin_val
+          << " end=" << end_val;
+        fprintf(stderr, "ggml-openvino: %s\n", o.str().c_str());
+    }
 
     if (begin_val < 0 || end_val > dim_size) {
         return {input};

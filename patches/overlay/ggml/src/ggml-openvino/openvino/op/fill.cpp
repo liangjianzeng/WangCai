@@ -24,6 +24,16 @@ OutputVector translate_fill(const NodeContext & context) {
 
     auto shape = context.get_input_shape(0).to_shape();
 
+    // [H5B-FIX] FILL constants bake the captured cgraph's n_tokens into their shape. On the
+    // static decode graph (n_tokens=1) normalize that axis so downstream elementwise ops do
+    // not keep the stale token count (qwen4exp hc_identity inject0, trunk-only GDN beta/gate).
+    if (context.is_static() && context.get_op_dynamic_dim() != -1) {
+        const size_t ov_token_dim = 3 - static_cast<size_t>(context.get_op_dynamic_dim());
+        if (ov_token_dim < shape.size()) {
+            shape[ov_token_dim] = context.get_static_n_tokens();
+        }
+    }
+
     // Attention masks are filled with -inf (qwen4exp QSA sel: f16 -INFINITY). OpenVINO's
     // value-checked Constant constructors reject a non-finite value for f16 ("-inf assigned
     // value out of range for f16"), so write the IEEE bit pattern through the raw-data

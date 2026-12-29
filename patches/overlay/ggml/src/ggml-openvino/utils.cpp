@@ -1956,6 +1956,19 @@ enum ggml_status ov_graph_compute_static(ggml_cgraph * cgraph, const std::shared
         c_params.input_len <= 512) {
         prefill_chunk_size = 256;
     }
+    // [H5B-FIX] trunk verify graphs (GGML_OPENVINO_CHUNK_REAL=1): compile prefill at the REAL
+    // chunk token count. The trunk-only graph's new op chains (fill/view/cont GDN+hc) break
+    // dynamic-dim tracking for a subset of nodes, so the chunk-256 padding replacement in
+    // get_view_input_ov_shape/get_static_n_tokens is applied inconsistently (tracked dims ->
+    // chunk, untracked dims -> the real nt) and shape inference trips on reshape element
+    // mismatches (qwen4exp cache_r_l0 CPY, GDN q_conv RMS_NORM). Compiling at the real size
+    // makes tracked and untracked token dims agree. Decode passes are untouched (nt=1).
+    if (ggml_openvino_getenv_int("GGML_OPENVINO_CHUNK_REAL") && is_prefill) {
+        prefill_chunk_size = (int) get_inp_pos_n_tokens(cgraph, inp_pos);
+        fprintf(stderr, "[H5B-DIAG] CHUNK_REAL: prefill_chunk_size=%d is_prefill=%d\n", prefill_chunk_size,
+                (int) is_prefill);
+        fflush(stderr);
+    }
     const ov::AnyMap compile_config = [&] {
         // The vision encoder's clip graph has NO mask input on its softmax (bidirectional
         // attention), so is_cacheless_attn stays false and it takes the full NPUW config --
@@ -3010,9 +3023,45 @@ enum ggml_status ov_graph_compute(ggml_cgraph * cgraph, ggml_backend_t backend) 
         return is_static ? ov_graph_compute_static(cgraph, r_ctx) : ov_graph_compute_dynamic(cgraph, r_ctx);
     } catch (const ov::Exception & e) {
         GGML_LOG_ERROR("GGML OpenVINO backend ov::Exception: %s\n", e.what());
+        if (std::getenv("GGML_OPENVINO_DEBUG_STACK")) {
+            void * frames[40];
+            const USHORT n = CaptureStackBackTrace(0, 40, frames, nullptr);
+            for (USHORT i = 0; i < n; ++i) {
+                HMODULE hm = nullptr;
+                if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                                       GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                       reinterpret_cast<LPCSTR>(frames[i]), &hm)) {
+                    char path[MAX_PATH];
+                    GetModuleFileNameA(hm, path, MAX_PATH);
+                    const char * slash = std::strrchr(path, '\\');
+                    std::fprintf(stderr, "  [%02u] %s + 0x%llx\n", i, slash ? slash + 1 : path,
+                                 (unsigned long long)(reinterpret_cast<uintptr_t>(frames[i]) -
+                                                      reinterpret_cast<uintptr_t>(hm)));
+                }
+            }
+            std::fflush(stderr);
+        }
         return GGML_STATUS_FAILED;
     } catch (const std::exception & e) {
         GGML_LOG_ERROR("GGML OpenVINO backend std::exception: %s\n", e.what());
+        if (std::getenv("GGML_OPENVINO_DEBUG_STACK")) {
+            void * frames[40];
+            const USHORT n = CaptureStackBackTrace(0, 40, frames, nullptr);
+            for (USHORT i = 0; i < n; ++i) {
+                HMODULE hm = nullptr;
+                if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                                       GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                       reinterpret_cast<LPCSTR>(frames[i]), &hm)) {
+                    char path[MAX_PATH];
+                    GetModuleFileNameA(hm, path, MAX_PATH);
+                    const char * slash = std::strrchr(path, '\\');
+                    std::fprintf(stderr, "  [%02u] %s + 0x%llx\n", i, slash ? slash + 1 : path,
+                                 (unsigned long long)(reinterpret_cast<uintptr_t>(frames[i]) -
+                                                      reinterpret_cast<uintptr_t>(hm)));
+                }
+            }
+            std::fflush(stderr);
+        }
         return GGML_STATUS_FAILED;
     } catch (...) {
         GGML_LOG_ERROR("GGML OpenVINO backend unknown exception\n");

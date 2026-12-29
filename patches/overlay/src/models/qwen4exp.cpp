@@ -811,7 +811,12 @@ public:
     virtual ~llm_graph_input_kpool() = default;
 
     void set_input(const llama_ubatch * ubatch) override {
-        mctx->get_idx()->set_input_k_idxs(k_idxs, ubatch);
+        // k_idxs is left unallocated when the graph never reads it (trunk-only QSA view: qsa=0,
+        // build_qsa_sel skipped, so the cpy_k path that would expand k_idxs is never reached).
+        // Guard it the same way llm_graph_input_attn_kv::set_input does.
+        if (k_idxs && k_idxs->buffer) {
+            mctx->get_idx()->set_input_k_idxs(k_idxs, ubatch, "qwen4exp_kpool");
+        }
         mctx->set_input_kpool(pool_cells, pool_idxs, pool_mask, tail_idxs, nullptr, new_pool_idxs, new_pool_rep,
                               ubatch, new_pool_pos);
     }
@@ -893,6 +898,14 @@ llama_model_qwen4exp::llm_graph_input_kpool * llama_model_qwen4exp::graph::build
     ggml_set_input(inp->new_pool_rep);
     inp->new_pool_pos = ggml_new_tensor_1d(ctx0, GGML_TYPE_I32, 4*inp->n_new);
     ggml_set_input(inp->new_pool_pos);
+
+    // [H5B-FIX] trunk-only QSA view: build_qsa_sel is skipped (qsa=0), so nothing consumes
+    // new_pool_idxs/new_pool_rep/new_pool_pos and gallocr never allocates them -> buffer NULL
+    // trips the asserts in set_input_kpool. Keep them allocated the same way the four pool
+    // inputs above are (set_input fills them all even when no op reads them).
+    ggml_build_forward_expand(gf, inp->new_pool_idxs);
+    ggml_build_forward_expand(gf, inp->new_pool_rep);
+    ggml_build_forward_expand(gf, inp->new_pool_pos);
 
     return (llm_graph_input_kpool *) res->add_input(std::move(inp));
 }
@@ -1189,6 +1202,16 @@ ggml_tensor * llama_model_qwen4exp::graph::build_layer_attn(
 
     cb(Qcur, "Qcur", il);
     cb(Kcur, "Kcur", il);
+    // [H5B-FIX] NPUW compile_for_success() skips NPU for any subgraph with no Parameter
+    // input ("model should be constant-folded"). Under trunk_no_kv, the Vcur FILL(0)
+    // placeholder has no graph-input ancestor on the static decode graph, yielding 10
+    // zero-input @KVcur subgraphs and "Failed to compile ... for all devices in [NPU]".
+    // Derive the zero placeholder from Kcur (which carries the inp_pos RoPE dependency)
+    // via scale 0.0f: numerically identical, but every @KVcur output stays attached to
+    // a graph input.
+    if (trunk_no_kv) {
+        Vcur = ggml_scale(ctx0, Kcur, 0.0f);
+    }
     cb(Vcur, "Vcur", il);
 
     const float kq_scale = hparams.f_attention_scale == 0.0f ? 1.0f / sqrtf(float(n_embd_head)) : hparams.f_attention_scale;

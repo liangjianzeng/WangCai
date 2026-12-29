@@ -671,12 +671,41 @@ ov::Output<ov::Node> process_view_input_new(const NodeContext & context, int inp
 
             if (diff_dims.size() == 1) {
                 const int slice_dim = diff_dims[0];
-                const int64_t dim_size = static_cast<int64_t>(view_src_ggml_shape[slice_dim]);
+                // [H5B-FIX] Use the ACTUAL OV input shape for the slice bound, not the ggml
+                // metadata. The ggml src_ggml_shape records the *captured* cgraph's token
+                // count (e.g. 5 for a 2-token prefill: state_cols=3 + n_tokens=2), but the
+                // OV graph compiled from the static cgraph carries a different runtime width
+                // on the same axis (the CONCAT's token dim resolves to the static n_tokens).
+                // Slicing [begin,end) against the ggml width walks past the OV tensor's real
+                // extent, the Slice clamps to zero length, and the follow-up Reshape dies on
+                // the element check. The OV partial shape of `current` is the ground truth.
+                const auto cur_ps = current.get_partial_shape();
+                int64_t dim_size = static_cast<int64_t>(view_src_ggml_shape[slice_dim]);
+                if (cur_ps.rank().is_static() &&
+                    static_cast<size_t>(cur_ps.rank().get_length()) > static_cast<size_t>(slice_dim - axis_shift) &&
+                    cur_ps[slice_dim - axis_shift].is_static()) {
+                    dim_size = cur_ps[slice_dim - axis_shift].get_length();
+                }
 
                 if (view_stride[slice_dim] > 0 && relative_offset % view_stride[slice_dim] == 0) {
-                    const int64_t begin_val = static_cast<int64_t>((relative_offset / view_stride[slice_dim]) %
-                                                                   static_cast<size_t>(dim_size));
-                    const int64_t end_val = begin_val + static_cast<int64_t>(view_ggml_shape[slice_dim]);
+                    int64_t begin_val = static_cast<int64_t>((relative_offset / view_stride[slice_dim]) %
+                                                             static_cast<size_t>(dim_size));
+                    // [H5B-FIX] Re-derive begin_val against the ACTUAL OV extent when the ggml
+                    // metadata width disagrees (same rationale as translate_view in op/view.cpp):
+                    // relative_offset is baked from the captured cgraph, the compiled OV graph
+                    // carries a different runtime width, and the view keeps a FIXED distance from
+                    // the source END. Preserve that distance: begin = dim_size - (meta_width - begin_old).
+                    const int64_t meta_width = static_cast<int64_t>(view_src_ggml_shape[slice_dim]);
+                    if (dim_size != meta_width && begin_val >= 0 && begin_val <= meta_width) {
+                        const int64_t dist_from_end = meta_width - begin_val;
+                        if (dist_from_end >= 0 && dist_from_end <= dim_size) {
+                            begin_val = dim_size - dist_from_end;
+                        }
+                    }
+                    int64_t end_val = begin_val + static_cast<int64_t>(view_ggml_shape[slice_dim]);
+                    if (end_val > dim_size) {
+                        end_val = dim_size;
+                    }
 
                     if (begin_val >= 0 && end_val <= dim_size) {
                         auto sliced = std::make_shared<ov::op::v8::Slice>(
@@ -925,8 +954,42 @@ ov::Output<ov::Node> process_view_input_new(const NodeContext & context, int inp
                         suffix_elems *= view_ggml_shape[i];
                     }
 
-                    if (prefix_elems > 0 && src_elems % prefix_elems == 0) {
-                        const size_t src_tail_elems = src_elems / prefix_elems;
+                    // [H5B-FIX] The prefix-tail Reshape pattern takes its prefix dims from
+                    // view_ov_shape, not view_ggml_shape. On a static decode graph the token
+                    // axis of view_ov_shape is normalized to 1 while view_ggml_shape still
+                    // carries the captured cgraph's n_tokens (e.g. 4). Computing the tail
+                    // length from the ggml prefix (src_elems / prefix_elems) then produces
+                    // a Reshape whose element count disagrees with the actual OV input
+                    // (hc_identity-0 (view) (cont)#n69: [1,4,4,2048] -> [1,1,1,8192]).
+                    // Keep the tail consistent with the prefix actually emitted.
+                    size_t ov_prefix_elems = 1;
+                    for (size_t i = 0; i < suffix_start; ++i) {
+                        if (view_ov_shape.rank().is_static() &&
+                            static_cast<size_t>(view_ov_shape.rank().get_length()) > i &&
+                            view_ov_shape[i].is_static()) {
+                            ov_prefix_elems *= static_cast<size_t>(view_ov_shape[i].get_length());
+                        } else {
+                            ov_prefix_elems *= view_ggml_shape[i];
+                        }
+                    }
+
+                    // The actual OV input's element count is ground truth. ggml's
+                    // src_ggml_shape bakes the captured cgraph's token count, which can
+                    // disagree with the compiled static graph in both directions:
+                    // prefill Tile [1,1,4,2048] (8192) vs src_ggml [1,23,4,2048] (188416),
+                    // decode Add [1,4,4,2048] (32768) with ov prefix collapsed to [1,1,1].
+                    size_t actual_ov_elems = 1;
+                    const auto cur_ps = current.get_partial_shape();
+                    if (cur_ps.is_static()) {
+                        for (const auto & d : cur_ps) {
+                            actual_ov_elems *= static_cast<size_t>(d.get_length());
+                        }
+                    } else {
+                        actual_ov_elems = src_elems;
+                    }
+
+                    if (ov_prefix_elems > 0 && actual_ov_elems % ov_prefix_elems == 0) {
+                        const size_t src_tail_elems = actual_ov_elems / ov_prefix_elems;
                         const int64_t tail_begin = static_cast<int64_t>(relative_offset / elem_stride);
                         const int64_t tail_end = tail_begin + static_cast<int64_t>(suffix_elems);
 

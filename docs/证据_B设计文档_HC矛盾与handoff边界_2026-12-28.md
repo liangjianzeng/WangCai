@@ -107,7 +107,9 @@ NPU verify 上下文（542 张量 trunk 视图，OV NPU）
 | **T3 算子级** | 单算子（如 ggml_dsv4_hc_pre_gated）NPU vs CPU 输出 | max abs diff ≤ 阈值 | 高（需逐算子探针，P2 的 b3_probes 已具备框架） |
 
 **建议**：B 落地后先跑 **T1**（logits 级，判 trunk-only 语义是否可用），再按需跑 T2/T3。
-T1 的阈值建议沿用 §6.2 保真度门口径（Mean≤0.010／99%≤0.15／Same top p≥97%）。
+~~T1 的阈值建议沿用 §6.2 保真度门口径（Mean≤0.010／99%≤0.15／Same top p≥97%）。~~
+**勘误（12-28 深夜⑰，§3.5）**：§6.2 口径与结构近似误差错配，T1 判据改为 **T1' 决策翻转率 f**
+（阈值由收益模型反推＋人类门拍板），原 logits KL/top-1 一致降级为诊断量。
 
 ### 2.4 trunk-only 语义的「近似程度」量化（T2 的前置）
 
@@ -144,6 +146,59 @@ QSA indexer（index_q/k_proj/norm，11 个 full-attn 层）在 542 视图缺失�
 
 **建议**：QSA 回退分支补查 norm（与 HC 同构的小改动），QSA 权重维持 GPU-only（不补进视图）。
 理由：QSA 是 sparse attention 的索引器，verify 上下文走 dense attention 即可（数值上 dense 是 QSA 的上界近似）。
+
+---
+
+## 3.5 verify 决策语义补节（12-28 深夜⑰，审查会话 19:29 发现②的闭环）
+
+> **问题**：§2.3 建议 T1 阈值「沿用 §6.2 保真度门口径（Mean≤0.010／99%≤0.15／Same top p≥97%）」——
+> 这是**错配**。§6.2 门测的是**权重转换误差**（Q4Kconv：同图不同权重，无偏小扰动，97% top-p 合理）；
+> T1 测的是**结构近似误差**（§2.4 的 5 项：同权重不同图，系统性偏差——MoE 只走 shared 使 logits
+> 系统性偏小、K/V=0 使 full-attn 层输出退化、GDN beta=1 高估 state 更新）。结构性偏差下
+> 「top-1 一致率 ≥97%」不可期望，照抄口径会把可用的 verify 误判为不可用。
+> 本节钉死 verify 输出到底参与什么决策、用什么指标、容许多大翻转——**阈值数字本身仍待人类门**。
+
+### 3.5.1 verify 输出参与的决策（语义钉死）
+
+trunk-only verify 上下文的 logits **只用于相对比较，不用于绝对采样**：
+
+| 决策 | 输入 | trunk 近似的影响路径 |
+|---|---|---|
+| **accept/reject**（draft token 校验） | GPU base draft 出的候选 token 概率 vs NPU verify 同 token 概率的**相对序** | 系统性 logits 偏移若对全词表近似均匀，相对序大体保持；专家缺失造成的局部分布形变是翻转主源 |
+| **纠偏方向**（B3 边界） | GPU base logits 与 NPU verify logits 的差 | 同上，只取方向/幅度信号，不直接采样 verify logits |
+
+**排除项**：trunk logits 永不进入最终 token 采样（最终采样只在 GPU base full 前向）；verify 输出
+只回答「这个 draft 行不行」，不回答「下一个词是什么」。
+
+### 3.5.2 正确指标＝决策翻转率（非 top-1 一致率）
+
+- **T1'（替代 T1 判据）**：固定同一批 draft token，比较「GPU full 前向的 accept 判定」与
+  「trunk verify 前向的 accept 判定」→ **翻转率 f**（误拒 + 误收 / 总判定数）。
+- **T1 旧判据（logits KL / top-1 一致）降级为诊断量**：KL 大只说明偏差大，不直接决定可用性；
+  真正进入收益的是 f。
+
+### 3.5.3 翻转率容许上限＝从收益模型反推（H2 联动）
+
+speculative 链每步净收益 ≈ `E[accept_tokens] × T_decode − T_verify`，其中翻转的代价：
+
+- **误拒**：损失一次本可接受的 draft（收益损失 ≈ 1 token 的 decode 时间）；
+- **误收**：放行一个 full 前向会拒绝的 token（GPU full verify 一轮纠正，损失 ≈ 一次 verify 轮）。
+
+设翻转率 f（两型合计），verify 开销比 r＝T_verify/T_decode：**收益归零的临界翻转率
+f_crit ≈ E[accept]/(E[accept]+1) − r·(回退轮占比修正)**——精确式在 H2 收益模型里展开，
+本档只钉方法：**先实测 f 的分布（不设阈值先观测），再用收益模型反推容许上限，最后人类门拍板**。
+预注册门槛照抄 §6.2 的做法就此废止。
+
+### 3.5.4 实验序（与 3.5.3 衔接）
+
+1. **近似度分档先行**：§2.4 的 5 项近似中 conv1d/beta/alpha/dt/PLE 补全代价小（先补），
+   MoE 专家体积大（维持 shared-only）。**预期**：补全后 f 显著下降；若 shared-only 下 f 实测
+   仍低于反推上限，则 MoE 不补成立。
+2. **T1' 实测**：npu 通路打通后（当前 npu12 编译中），固定 prompt 集 × draft 采样，记录
+   逐 token accept 判定双臂对照 → f 分布。
+3. **人类门**：f 实测分布 + 收益反推上限 → 拍板容许值，回填 §2.3 表（替换「沿用 §6.2」行）。
+
+**账目注记**：本节为语义框架补节，不产生新引擎改动；T1' 实测依赖作业 1（NPU verify 全链）达成。
 
 ---
 

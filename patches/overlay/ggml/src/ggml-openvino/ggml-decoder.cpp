@@ -83,10 +83,34 @@ void GgmlOvDecoder::update_io(ggml_cgraph * cgraph) {
     m_model_inputs.clear();
     m_model_outputs.clear();
     m_node_info_list.clear();
+    // [H5B-FIX] recompute the dynamic-dim map too: a rebind can swap in a DIFFERENT cgraph
+    // (llama keeps separate graphs for output/no-output batches), and m_node_dynamic_dims is
+    // keyed by ggml_tensor*. Stale entries from the previous cgraph (or a missing entry for
+    // the new one) make compute_op_case/get_view_input_ov_shape read the wrong token axis --
+    // the qwen4exp conv_input VIEW->CONT chain (node_idx=26) then resolved dst=[1,1,8192,3]
+    // against a materialized [1,1,8192,4/5] input and tripped the Reshape element check.
+    m_node_dynamic_dims.clear();
     set_input_output();
+    compute_node_dynamic_dims();
     compute_model_inputs();
     build_kv_host_writes();  // rebinding a new cgraph re-derives the P14e write list too
     compute_model_outputs();
+    // [H5B-FIX] recompute per-node op_case/op_type too: set_input_output() resets
+    // node_op_case=0 for every node, and the rebind can swap in a DIFFERENT cgraph whose
+    // tensors carry different shapes/flags -- the cached op_case of the old graph would
+    // otherwise stay 0 (or stale) for the new one, and compute_op_case() reads
+    // m_node_dynamic_dims (already recomputed above) plus the new cgraph structure.
+    for (int node_n = 0; node_n < cgraph->n_nodes; node_n++) {
+        m_node_info_list[node_n].node_op_case = compute_op_case(m_node_info_list[node_n].node);
+        m_node_info_list[node_n].node_op_type = compute_op_type(m_node_info_list[node_n].node);
+    }
+    // [H5B-FIX] re-derive the extra-input map too: add_extra_inputs() reads the NEW
+    // m_compute_params (set via set_compute_params before this call) and its output depends on
+    // m_cgraph (e.g. rs_writebacks, s_copy_active_slot_len). Without this the OLD graph's
+    // extra inputs (with the OLD params baked in) would stay registered, and the rebind would
+    // translate against stale constants.
+    m_model_extra_inputs.clear();
+    add_extra_inputs();
 }
 
 // llama keeps separate graphs for batches with and without outputs, so a cache hit can come from a
@@ -502,14 +526,16 @@ int GgmlOvDecoder::compute_op_case(const ggml_tensor * node) const {
             break;
         }
         if (m_is_static && node->src[0] != nullptr &&
-            (node->src[0]->op == GGML_OP_GATED_DELTA_NET || node->src[0]->op == GGML_OP_CONCAT)) {
-            // VIEW slicing a GATED_DELTA_NET combined [attn|state] output, or the conv_input
-            // CONCAT. The consuming CPY/RMS_NORM op recovers the true window at runtime via
-            // ssm_state_size / the fixed conv kernel width, so this VIEW must stay an identity
-            // pass-through of the full source here too (it already is on the dynamic path);
-            // otherwise the generic static-mode Slice below would bake in the *captured*
-            // cgraph's token count, which is wrong once the compiled static model runs with a
-            // different token count (prefill chunk size or 1).
+            node->src[0]->op == GGML_OP_GATED_DELTA_NET) {
+            // VIEW slicing a GATED_DELTA_NET combined [attn|state] output. The consuming
+            // CPY/RMS_NORM op recovers the true window at runtime via ssm_state_size, so
+            // this VIEW must stay an identity pass-through of the full source here.
+            // [H5B-FIX] CONCAT source removed from this branch: the conv_input VIEW (node_25)
+            // feeds a CONT whose dst is [1,1,8192,3] (state segment, fixed 3 cols). The old
+            // identity pass-through returned the full CONCAT [1,1,8192,4/5/26] and CONT's
+            // element-count guard could not reconcile the shape mismatch. CONCAT-source VIEWs
+            // now fall through to op_case=0 so process_view_input_new's single-dim slice path
+            // (same_stride + diff_dims.size()==1) materializes the correct [1,1,8192,3].
             op_case = 1;
             break;
         }
@@ -639,25 +665,33 @@ int GgmlOvDecoder::compute_op_case(const ggml_tensor * node) const {
         } else if (node->src[1] != nullptr && node->src[1]->op == GGML_OP_VIEW && node->src[1]->view_src != nullptr) {
             // op_case 5: KV write for decoder self-attention (dynamic write offset)
             // op_case 6: KV write for encoder self-attn or cross-attn (static offset)
+            // op_case 11: recurrent-state full-slot writeback with a static offset
+            // (qwen4exp PLE conv-history tail, rwkv token-shift store). Their src[1] dims are
+            // state_cols/channels, NOT the token axis, so they must never consume
+            // token_len_per_seq -- the KV-write reshape would miscount the elements.
             const ggml_tensor * kv_buf = node->src[1]->view_src;
             if (kv_buf->ne[1] == 1 && kv_buf->ne[2] == 1 && kv_buf->ne[3] == 1) {
-                op_case = 6;
-                // Forward-scan the graph for a FLASH_ATTN_EXT that reads from
-                // the same buffer. Having a mask (src[3] != nullptr) implies
-                // decoder self-attention and the write offset is dynamic.
-                for (int i = 0; i < m_cgraph->n_nodes; i++) {
-                    const ggml_tensor * n = m_cgraph->nodes[i];
-                    if (n->op != GGML_OP_FLASH_ATTN_EXT) {
-                        continue;
-                    }
-                    // K (src[1]) and V (src[2]) are 3-D views whose view_src is
-                    // the flat KV buffer we are writing to.
-                    if ((n->src[1] != nullptr && n->src[1]->view_src == kv_buf) ||
-                        (n->src[2] != nullptr && n->src[2]->view_src == kv_buf)) {
-                        if (n->src[3] != nullptr) {
-                            op_case = 5;  // decoder self-attention: mask present
+                if (is_recurrent_cache(kv_buf)) {
+                    op_case = 11;
+                } else {
+                    op_case = 6;
+                    // Forward-scan the graph for a FLASH_ATTN_EXT that reads from
+                    // the same buffer. Having a mask (src[3] != nullptr) implies
+                    // decoder self-attention and the write offset is dynamic.
+                    for (int i = 0; i < m_cgraph->n_nodes; i++) {
+                        const ggml_tensor * n = m_cgraph->nodes[i];
+                        if (n->op != GGML_OP_FLASH_ATTN_EXT) {
+                            continue;
                         }
-                        break;
+                        // K (src[1]) and V (src[2]) are 3-D views whose view_src is
+                        // the flat KV buffer we are writing to.
+                        if ((n->src[1] != nullptr && n->src[1]->view_src == kv_buf) ||
+                            (n->src[2] != nullptr && n->src[2]->view_src == kv_buf)) {
+                            if (n->src[3] != nullptr) {
+                                op_case = 5;  // decoder self-attention: mask present
+                            }
+                            break;
+                        }
                     }
                 }
             }
@@ -2446,6 +2480,9 @@ void GgmlOvDecoder::compute_node_dynamic_dims() {
         }
         return true;
     };
+    // [H5B-FIX] n_tokens of the captured cgraph (baked into constant FILL tensors such as
+    // qwen4exp's hc inject0 and trunk-only GDN beta/gate). Recovered from the inp_tokens leaf.
+    int captured_n_tokens = -1;
     auto visit_node = [&](auto && self, ggml_tensor * node) -> void {
         if (!node) {
             return;
@@ -2480,6 +2517,9 @@ void GgmlOvDecoder::compute_node_dynamic_dims() {
                 if (is_inp_tok(src, node) || (is_inp_pos(src, node) && !is_aux_rope_pos(src, node)) ||
                     is_output_idx_leaf(src, node)) {
                     m_node_dynamic_dims[src] = 0;
+                    if (is_inp_tok(src, node) && src->ne[0] > 0) {
+                        captured_n_tokens = static_cast<int>(src->ne[0]);
+                    }
                     continue;
                 }
                 if (is_raw_embd(src, node)) {
@@ -2585,6 +2625,29 @@ void GgmlOvDecoder::compute_node_dynamic_dims() {
                     if (ggml_nelements(node) > 0) {
                         GGML_LOG_WARN("ggml-openvino: dynamic dim value mismatch for VIEW node '%s', src[0]: '%s'\n",
                                       node->name, node->src[0]->name);
+                    }
+                }
+                // [H5B-FIX] Stride matching misses a VIEW that slices a channel sub-range of a
+                // wider source: qwen4exp's q_conv = ggml_view_4d(conv_output_silu, head_k_dim=128,
+                // num_k_heads=16, n_seq_tokens, n_seqs) has token stride 32768 (8192 channels)
+                // while conv_output_silu has token stride 49152 (12288 channels from qkvz).
+                // With the dynamic dim lost, get_view_input_ov_shape() bakes the captured cgraph
+                // n_seq_tokens (2 / 23) into the Reshape target and the decode graph (n_tokens=1)
+                // dies on element count (e.g. Reshape [1,1,1,8192] -> [1,2,8192]). Recover the
+                // token axis by unique exact-size match, only when the captured token count
+                // differs from the static graph's token count (the mismatch condition itself).
+                if (m_node_dynamic_dims[node] == -1 && m_is_static &&
+                    dynamic_dim_value != get_static_n_tokens()) {
+                    int candidate = -1;
+                    int matches = 0;
+                    for (int i = 1; i < GGML_MAX_DIMS; ++i) {
+                        if (node->ne[i] == dynamic_dim_value && node->nb[i] > 0) {
+                            candidate = i;
+                            ++matches;
+                        }
+                    }
+                    if (matches == 1) {
+                        m_node_dynamic_dims[node] = candidate;
                     }
                 }
             }
@@ -2730,7 +2793,6 @@ void GgmlOvDecoder::compute_node_dynamic_dims() {
         case GGML_OP_ADD_ID:
         case GGML_OP_UNARY:
         case GGML_OP_CUMSUM:
-        case GGML_OP_FILL:
         case GGML_OP_SET:
         case GGML_OP_DIAG:
         case GGML_OP_TRI:
@@ -2768,6 +2830,30 @@ void GgmlOvDecoder::compute_node_dynamic_dims() {
         case GGML_OP_MEAN:
             m_node_dynamic_dims[node] = -1;
             break;
+        case GGML_OP_FILL: {
+            // [H5B-FIX] A FILL tensor has no token input dependency, so its shape is baked
+            // from the captured cgraph's n_tokens. On the static decode graph (n_tokens=1)
+            // that pollutes downstream elementwise ops (hc_identity inject0 -> residual Add
+            // [1,2,4,2048]; trunk-only GDN beta/gate [1,2,32,1]) and breaks the subsequent
+            // VIEW/CONT Reshape. Mark the unique dim matching the captured token count so
+            // translate_fill normalizes its Broadcast target to get_static_n_tokens().
+            m_node_dynamic_dims[node] = node->src[0] ? m_node_dynamic_dims[node->src[0]] : -1;
+            if (m_node_dynamic_dims[node] == -1 && m_is_static &&
+                captured_n_tokens > 1 && captured_n_tokens != get_static_n_tokens()) {
+                int candidate = -1;
+                int matches = 0;
+                for (int i = 0; i < GGML_MAX_DIMS; ++i) {
+                    if (node->ne[i] == captured_n_tokens && node->nb[i] > 0) {
+                        candidate = i;
+                        ++matches;
+                    }
+                }
+                if (matches == 1) {
+                    m_node_dynamic_dims[node] = candidate;
+                }
+            }
+            break;
+        }
         case GGML_OP_IM2COL: {
             m_node_dynamic_dims[node] = -1;
             if (m_node_dynamic_dims[node->src[1]] != -1) {

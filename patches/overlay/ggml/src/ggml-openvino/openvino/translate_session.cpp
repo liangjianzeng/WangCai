@@ -335,6 +335,23 @@ std::shared_ptr<Model> TranslateSession::translate_graph(const frontend::InputMo
             GGML_LOG_ERROR("ggml-openvino: translate failed node_idx=%d op=%s op_case=%d name=%s out_shape=%s: %s\n",
                            node_idx, operation_type.c_str(), decoder->get_op_case(node_idx),
                            decoder->get_op_name(node_idx).c_str(), oss.str().c_str(), e.what());
+            // [H5B-DIAG] dump per-input shapes and view chains so translate-time reshape
+            // element mismatches can be traced back to the ggml graph structure.
+            try {
+                for (size_t in_idx = 0; in_idx < 4; ++in_idx) {
+                    auto ps = node_context.get_input_shape(in_idx);
+                    if (ps.rank().is_dynamic()) {
+                        continue;
+                    }
+                    std::ostringstream d;
+                    d << "  in" << in_idx << " shape=" << ps;
+                    for (size_t vi = 0; vi < node_context.get_view_input_size(in_idx); ++vi) {
+                        d << " hop" << vi << "=" << node_context.get_view_input_ggml_shape(in_idx, vi);
+                    }
+                    std::cerr << "[H5B-DIAG] translate-fail " << decoder->get_op_name(node_idx) << d.str() << std::endl;
+                }
+            } catch (...) {
+            }
             throw;
         }
 
